@@ -98,6 +98,28 @@ export function searchResult(json) {
 	return { searched: used || sources.size > 0, sources: [...sources.values()] };
 }
 
+/** 部分中转把内部引用直接写入正文。拼完分片再移除，保留独立返回的 URL 引用。 */
+const INTERNAL_CITE = / ?\uE200cite(?:\uE202turn\d+[a-z]+\d+)+\uE201/g;
+
+export function cleanSearchReply(reply, text) {
+	const body = text.trimStart();
+	const indexed = reply.sources.filter(source => source.end !== undefined);
+	// 上游按原文码点定位，先扣除开头的思考和空白，再按出现顺序扣除引用标记。
+	const prefix = Array.from(reply.text.slice(0, reply.text.length - body.length)).length;
+	for (const source of indexed) source.end -= prefix;
+	let cursor = 0;
+	let position = 0;
+	const clean = body.replace(INTERNAL_CITE, (marker, offset) => {
+		position += Array.from(body.slice(cursor, offset)).length;
+		cursor = offset + marker.length;
+		for (const source of indexed) {
+			if (source.end > position) source.end = Math.max(position, source.end - marker.length);
+		}
+		return "";
+	});
+	return { ...reply, text: clean.trimEnd() };
+}
+
 /** 上游的 end_index 以 Unicode 码点计数。Siri 和面板共用同一份引用位置。 */
 export function answerParts(text, sources) {
 	if (!text || !sources?.length) return [text];

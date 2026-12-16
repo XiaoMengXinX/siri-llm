@@ -4,7 +4,7 @@ import { headerOf } from "./headers.mjs";
 import { log } from "./log.mjs";
 import { APP } from "./platform.mjs";
 import { describeNow } from "./now.mjs";
-import { combineTools, geminiReply, geminiRequest, searchConfig, searchResult } from "./search.mjs";
+import { cleanSearchReply, combineTools, geminiReply, geminiRequest, searchConfig, searchResult } from "./search.mjs";
 import { DEFAULT_AZURE_VERSION } from "./urls.mjs";
 
 export const ANTHROPIC_VERSION = "2023-06-01";
@@ -335,7 +335,8 @@ function extractReply(json) {
 export function parseResponse(status, body, contentType, search = false) {
 	if (status < 200 || status >= 300) throw new UpstreamError(`上游返回 ${status}：${errorMessage(body)}`, status);
 	const reply = parseReplyBody(body, status, contentType, search);
-	return { ...reply, text: stripThinking(reply.text) };
+	const text = stripThinking(reply.text);
+	return search ? cleanSearchReply(reply, text) : { ...reply, text };
 }
 
 /**

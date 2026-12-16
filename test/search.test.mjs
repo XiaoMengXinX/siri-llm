@@ -4,7 +4,7 @@ import "./surge-global.mjs";
 import { resolveConfig } from "../src/config.mjs";
 import { IMAGE_TOOL, generateImage } from "../src/image.mjs";
 import { buildRequest, parseResponse } from "../src/llm.mjs";
-import { citedAnswer } from "../src/search.mjs";
+import { answerParts, citedAnswer } from "../src/search.mjs";
 import { readSettings } from "../src/settings.mjs";
 import { openPanel } from "./panel-harness.mjs";
 import { stubHttp } from "./helpers.mjs";
@@ -86,6 +86,30 @@ test("回显工具或正文含网址都不能证明执行了搜索，真实引�
 	assert.equal(claude.sources.length, 1);
 	assert.throws(() => parse({ content: [{ type: "web_search_tool_result", content: { type: "web_search_tool_result_error", error_code: "unavailable" } }] }), /联网搜索失败/);
 	assert.throws(() => parse({ output: [{ type: "web_search_call", status: "failed" }] }), /联网搜索失败/);
+});
+
+test("新闻中的多条内部引用不进入 Siri 和面板，保留列表、链接及普通文字", () => {
+	const text = "- 第一条。 \uE200cite\uE202turn0search5\uE202turn0search7\uE202turn0search11\uE201\n- [官网](https://example.org/) \uE200cite\uE202turn0view1\uE201\n- cite 和 turn0search0";
+	const result = parse({ output: [{ type: "web_search_call", status: "completed" }, { type: "message", content: text }] });
+	assert.equal(result.text, "- 第一条。\n- [官网](https://example.org/)\n- cite 和 turn0search0");
+	assert.equal(result.searched, true);
+	assert.deepEqual(result.sources, []);
+	assert.equal(citedAnswer(result), result.text);
+});
+
+test("去掉内部标记后，结构化来源仍跟在原文对应位置", () => {
+	const prefix = "前文。\uE200cite\uE202turn1search2\uE201𠮷野";
+	const part = { type: "output_text", text: prefix + "的消息", annotations: [{ ...ref, end_index: Array.from(prefix).length }] };
+	const result = parse({ output: [{ type: "message", content: [part] }] });
+	assert.equal(citedAnswer(result), "前文。𠮷野 [来源](https://example.org/)的消息");
+	assert.deepEqual(answerParts(result.text, result.sources), ["前文。𠮷野", result.sources[0], "的消息"]);
+});
+
+test("中转 SSE 分片拼接后识别完整引用，保留相邻标点", () => {
+	const data = ["消息\uE200ci", "te\uE202turn0sea", "rch5\uE201。"].map(delta => "data: " + JSON.stringify({ type: "response.output_text.delta", delta }));
+	const result = parseResponse(200, data.join("\n\n"), "text/event-stream", true);
+	assert.equal(result.text, "消息。");
+	assert.equal(result.searched, false);
 });
 
 test("中转返回 SSE 时从完整事件读取来源和画图参数，正文只出现一次", () => {
