@@ -185,6 +185,8 @@ const E = {
 	sessionCreated: "session.created",
 	responseCreated: "session.response.created",
 	choiceAdded: "session.response.choices[].added",
+	argsDelta: "session.response.choices[].items[].function_call.arguments.delta",
+	argsDone: "session.response.choices[].items[].function_call.arguments.done",
 	itemAdded: "session.response.choices[].items[].added",
 	contentAdded: "session.response.choices[].items[].message.content[].added",
 	delta: "session.response.choices[].items[].message.content[].text.value.delta",
@@ -224,17 +226,18 @@ const messageItem = content => ({ type: "message", message: { role: "assistant",
  * @returns {string} sess_ 加 UUID
  */
 export const newSessionId = (uuid = randomUUID) => `sess_${uuid()}`;
+export const newChoiceId = (uuid = randomUUID) => `choice_${uuid()}`;
 
 /**
  * 所有响应共用的外壳：开头的会话 / 响应 / choice 三个事件，和结尾的 completed / done 三个事件。
  * 追问是在已有的会话里再发一次响应：会话早就建好了，开头不再发 session.created。
  * @param {{continueUrl:string,now:()=>number,uuid:()=>string,session?:{id:string,resumed:boolean}}} options 继续对话的网址，可注入的时间 / ID 函数，以及会话（不给就新建一个）
- * @returns {{opening:()=>string,closing:(output:object[],model:string)=>string}} 开头和结尾的 SSE 文本
+ * @returns {{choiceId:string,opening:(includeChoice?:boolean)=>string,closing:(output:object[],model:string)=>string}} 开头和结尾的 SSE 文本
  */
 function envelope({ continueUrl, now, uuid, session }) {
 	const sessionId = session?.id ?? newSessionId(uuid);
 	const responseId = `resp_${uuid().replaceAll("-", "")}`;
-	const choiceId = `choice_${uuid()}`;
+	const choiceId = session?.choiceId ?? newChoiceId(uuid);
 	const createdAt = now();
 	const created = () =>
 		frame(E.sessionCreated, {
@@ -246,10 +249,11 @@ function envelope({ continueUrl, now, uuid, session }) {
 			object: "session",
 		});
 	return {
-		opening: () =>
+		choiceId,
+		opening: (includeChoice = true) =>
 			(session?.resumed ? "" : created()) +
 			frame(E.responseCreated, { notices: [], session_id: sessionId, created_at: createdAt, model: SIRI_MODEL_ID, id: responseId, choices: [], object: "session.response" }) +
-			frame(E.choiceAdded, { index: 0, choice: { output: [], id: choiceId, continue_url: continueUrl, status: "incomplete" } }),
+			(includeChoice ? frame(E.choiceAdded, { index: 0, choice: { output: [], id: choiceId, continue_url: continueUrl, status: "incomplete" } }) : ""),
 		closing: (output, model) => {
 			const completed = { output, moderation: [], id: choiceId, continue_url: continueUrl, status: "completed" };
 			return (
@@ -259,6 +263,22 @@ function envelope({ continueUrl, now, uuid, session }) {
 			);
 		},
 	};
+}
+
+/** 设备操作的 SSE 直接从 response.created 进入 items[].added，参数在后续事件中补齐。 */
+export function buildDeviceCall({ command, session, continueUrl }) {
+	const shell = envelope({ session, continueUrl, now: () => Math.floor(Date.now() / 1000), uuid: randomUUID });
+	const id = randomUUID();
+	const args = JSON.stringify(command);
+	const item = value => ({ type: "function_call", function_call: { name: "use_device_assistant", arguments: value, id } });
+	const index = { item_index: 0, choice_index: 0 };
+	const body = shell.opening(false)
+		+ frame(E.itemAdded, { choice_index: 0, item: item(""), index: 0 })
+		+ frame(E.argsDelta, { ...index, delta: args })
+		+ frame(E.argsDone, { ...index, arguments: args })
+		+ frame(E.itemDone, { choice_index: 0, item: item(args), index: 0 })
+		+ shell.closing([item(args)], SIRI_MODEL_ID);
+	return { body, id, choiceId: shell.choiceId };
 }
 
 /**
@@ -308,7 +328,7 @@ export function createSiriResponse({ continueUrl, summary, contentKey = "content
 
 /**
  * 一次性生成完整的文字响应体（Surge 的脚本只能一次返回整个响应，不能边生成边发）。
- * @param {{text:string,continueUrl:string,summary:string,model?:string,session?:{id:string,resumed:boolean},chunkSize?:number}} options 回答文本等参数
+ * @param {{text:string,continueUrl:string,summary:string,model?:string,session?:{id:string,resumed:boolean,choiceId?:string},chunkSize?:number}} options 回答文本等参数
  * @returns {string} 完整的 SSE 文本
  */
 export function buildSiriBody({ text: answer, continueUrl, summary, model, session, chunkSize = 40 }) {

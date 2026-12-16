@@ -1,5 +1,14 @@
 import { GEMINI_ROOT } from "./urls.mjs";
 
+/** 识屏提取日历场次，已走 Responses 的中转继续使用同一接口。 */
+export function screenConfig(cfg) {
+	const protocol = cfg.search && cfg.format !== "azure" && cfg.provider !== "gemini" ? searchConfig(cfg, cfg.search) : cfg;
+	const { nativeTools, body = {}, ...base } = protocol;
+	const { tools, tool_choice, web_search_options, enable_search, ...params } = body;
+	if (base.format === "responses") params.tool_choice = "required";
+	return { ...base, body: params, search: false };
+}
+
 /** 只调整这一轮对话的协议，保留原配置给识图、撰写和画图。 */
 export function searchConfig(cfg, search) {
 	const { provider, format } = cfg;

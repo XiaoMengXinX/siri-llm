@@ -410,7 +410,7 @@ export function client(boot) {
 
 	const logRow = entry => {
 		const tone = entry.pass ? "muted" : entry.ok ? "good" : "bad";
-		const name = featureName(entry.feature) + (entry.kind === "image" ? SEP + "绘图" : "");
+		const name = featureName(entry.feature) + (entry.kind === "image" ? SEP + "绘图" : entry.kind === "action" ? SEP + "系统操作" : "");
 		const detail = entry.pass ? [entry.when, "原样交给千问"] : [entry.when, entry.seconds, entry.chars ? entry.chars + " 字" : "", entry.model];
 		return h(
 			"div",
@@ -581,6 +581,13 @@ export function client(boot) {
 		if (enabled && (item.relay || item.custom)) note += " 中转需支持 Responses 或 Claude 的联网工具。";
 		return group("搜索", rows, note);
 	};
+
+	const actionsCard = () => group("设备", [
+		row(label("Siri 系统操作"), switchControl(val("SiriActions") === "1", "Siri 系统操作", next => {
+			edit("SiriActions", next ? "1" : "0");
+			renderOne("actions");
+		})),
+	], "Siri 允许时，可按你的要求创建日程、提醒事项和备忘录。系统可能直接保存。");
 
 	const testCard = () =>
 		card(
@@ -771,13 +778,13 @@ export function client(boot) {
 	/** 页面 → 里面的卡片（id 就是 renderOne 用的名字） */
 	const PAGES = [
 		{ id: "overview", label: "概览", glyph: "home", cards: ["hero", "stats", "takeover", "history"] },
-		{ id: "models", label: "模型", glyph: "cpu", cards: ["model", "search", "test", "image"] },
+		{ id: "models", label: "模型", glyph: "cpu", cards: ["model", "search", "actions", "test", "image"] },
 		{ id: "prompts", label: "提示词", glyph: "text", cards: ["prompt:SystemPrompt", "prompt:ComposePrompt", "prompt:VisionPrompt"] },
 		{ id: "features", label: "接管", glyph: "toggle", cards: ["intro", "feature:vision", "feature:compose", "feature:chat", "feature:account"] },
 		{ id: "settings", label: "设置", glyph: "sliders", cards: ["look", "general", "maintenance", "about"] },
 	];
 
-	const BUILDERS = { hero: heroCard, stats: statsCard, takeover: takeoverCard, history: historyCard, model: modelCard, search: searchCard, test: testCard, image: imageCard, intro: introCard, look: lookCard, general: generalCard, maintenance: maintenanceCard, about: aboutCard };
+	const BUILDERS = { hero: heroCard, stats: statsCard, takeover: takeoverCard, history: historyCard, model: modelCard, search: searchCard, actions: actionsCard, test: testCard, image: imageCard, intro: introCard, look: lookCard, general: generalCard, maintenance: maintenanceCard, about: aboutCard };
 
 	/** 按 id 生成一张卡片 */
 	const build = id => {

@@ -82,6 +82,7 @@ const toggle = raw => {
 };
 
 const RULES = {
+	SiriActions: toggle,
 	WebSearch: toggle,
 	XSearch: toggle,
 	ReadURL: toggle,

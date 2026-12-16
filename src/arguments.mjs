@@ -40,6 +40,7 @@ export const ARGUMENTS = [
 		desc: ["[画图] 用哪一家画图", "    ├ grok", "    ├ openai", "    ├ gemini", "    └ relay: 用上面中转的地址和密钥", "留空表示不画图。", "密钥用上面对应那一家的。", "对话模型需要支持工具调用。"],
 	},
 	{ name: "ImageModel", value: "", desc: ["[画图] 模型名称", "留空用默认。用 relay 画图时必填。"] },
+	{ name: "SiriActions", value: "0", options: ON_OFF, desc: ["[对话] Siri 系统操作", "    ├ 1: 允许创建日程、提醒事项和备忘录", "    └ 0: 关闭（默认）"] },
 	{ name: "WebSearch", value: "0", options: ON_OFF, desc: ["[对话] 联网搜索", "    ├ 1: 模型按需联网，可能另行计费", "    └ 0: 关闭自动联网（默认）"] },
 	{ name: "XSearch", value: "0", options: ON_OFF, desc: ["[Grok] 搜索 X", "    ├ 1: 联网时允许搜索 X", "    └ 0: 仅搜索网页（默认）"] },
 	{ name: "ReadURL", value: "1", options: ON_OFF, desc: ["[DeepSeek] 阅读链接", "    ├ 1: 联网时允许读取提问中的链接（默认）", "    └ 0: 仅搜索网页"] },
