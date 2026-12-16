@@ -216,6 +216,7 @@ export function resolveConfig(args) {
 	const maxTokens = Number.parseInt(text("MaxTokens"), 10);
 	return {
 		...base,
+		search: text("WebSearch") === "1" ? { x: text("XSearch") === "1", readURL: text("ReadURL") !== "0" } : null,
 		maxTokens: maxTokens > 0 ? maxTokens : undefined,
 		timeout: Math.min(TIMEOUT.max, Math.max(TIMEOUT.min, Number.parseInt(text("Timeout"), 10) || TIMEOUT.default)),
 		policy: text("Policy") || undefined,

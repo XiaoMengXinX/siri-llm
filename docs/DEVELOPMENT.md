@@ -53,6 +53,7 @@ src/providers.mjs    服务商表（想再兼容一家，在这里加一行；`t
 src/custom.mjs       自定义服务商：设置项的名字、接口格式和模板、请求头 / 请求体参数的校验、整理成配置
 src/urls.mjs         服务商地址的整理（自动补 /v1、Azure 的资源地址和 api-version、认 Google 的地址）
 src/llm.mjs          构造请求、解析 OpenAI / Claude 两种格式的返回（含工具调用）、请求被对方断开、上游回 503 时重发一次（fetchWithRetry）
+src/search.mjs       按服务商选择联网工具、合并画图函数、解析搜索状态和来源、定位引用
 src/image.mjs        画图工具、画图接口（Google 地址走 Gemini 原生 :generateContent，其余是 /images/generations）、把图片存到本地；生成加下载共用一份时间额度
 src/balance.mjs      余额查询（带缓存）
 src/siri.mjs         Siri（千问协议）的请求解析与响应事件生成（文字、画图）
@@ -102,7 +103,7 @@ test/stash-arguments.test.mjs  按官方文档核对 Stash 覆写参数的声明
 
 配置里的图标地址也从这个前缀换出来：末尾的 `/dist` 换成 `/docs/icon.png`（Surge、Loon、Stash 有图标字段，Quantumult X 没有）。前缀不以 `/dist` 结尾、或没设，就不写图标。
 
-仓库里提交的四个配置文件是用 `SCRIPT_BASE=https://raw.githubusercontent.com/githubdulong/Script/master/BabyBackup/siri-llm/dist` 构建的。改了代码重新构建、提交前要带上同样的 `SCRIPT_BASE`，否则配置会退回相对路径，从 raw 链接就装不了了。
+仓库里提交的四个配置文件是用 `SCRIPT_BASE=https://raw.githubusercontent.com/XiaoMengXinX/siri-llm/main/dist` 构建的。改了代码重新构建、提交前要带上同样的 `SCRIPT_BASE`，否则配置会退回相对路径，从 raw 链接就装不了了。
 
 ## 没做的想法
 

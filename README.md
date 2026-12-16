@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="../icons/siri-llm.png" width="180" alt="Siri 大模型图标">
+  <img src="docs/icon.png" width="180" alt="Siri 大模型图标">
 </p>
 
 <h1 align="center">Siri 大模型</h1>
@@ -11,12 +11,14 @@
   <img src="https://img.shields.io/badge/Stash-%E6%94%AF%E6%8C%81-purple?style=flat-square" alt="Stash">
 </p>
 
-> 作者：baby。当前由 [githubdulong/Script](<https://github.com/githubdulong/Script/tree/master/BabyBackup/siri-llm>) 的 `BabyBackup/siri-llm` 目录备份维护。
+> 原作者为baby（Yu9191）。本仓库从[githubdulong/Script的siri-llm子目录](https://github.com/githubdulong/Script/tree/master/BabyBackup/siri-llm)独立维护，保留原项目的MIT许可。
 
 Surge、Loon、Quantumult X、Stash 通用：把 Siri 的通用问答和画图改成用你自己的大模型，不需要服务器。
 
 写作工具的「撰写」和视觉智能也一并接管，每一项都能单独开关，关掉的原样交给千问。
 支持 Grok、Claude、GPT、Gemini、DeepSeek，以及 OpenAI 兼容和 Claude 格式的中转，还能添加自己的服务商。
+
+在设置面板的「模型」页打开[联网搜索](docs/USAGE.md#联网搜索)，Siri 对话可按需查阅网页。支持同时配置绘图。
 
 ## 打开方法
 
@@ -25,23 +27,25 @@ Surge、Loon、Quantumult X、Stash 通用：把 Siri 的通用问答和画图�
 
 ## 安装
 
+以下链接使用本仓库的 `main` 分支。自行托管请参阅[开发说明](docs/DEVELOPMENT.md#自己托管脚本)。
+
 先开启 MITM 并信任证书，再按你用的工具安装。
 
 ### Surge 模块
 
-https://raw.githubusercontent.com/githubdulong/Script/master/BabyBackup/siri-llm/Siri.LLM.sgmodule
+https://raw.githubusercontent.com/XiaoMengXinX/siri-llm/main/Siri.LLM.sgmodule
 
 ### Loon 插件
 
-https://raw.githubusercontent.com/githubdulong/Script/master/BabyBackup/siri-llm/Siri.LLM.lpx
+https://raw.githubusercontent.com/XiaoMengXinX/siri-llm/main/Siri.LLM.lpx
 
 ### Quantumult X 远程重写
 
-https://raw.githubusercontent.com/githubdulong/Script/master/BabyBackup/siri-llm/Siri.LLM.quanx.conf
+https://raw.githubusercontent.com/XiaoMengXinX/siri-llm/main/Siri.LLM.quanx.conf
 
 ### Stash 覆写
 
-https://raw.githubusercontent.com/githubdulong/Script/master/BabyBackup/siri-llm/Siri.LLM.stoverride
+https://raw.githubusercontent.com/XiaoMengXinX/siri-llm/main/Siri.LLM.stoverride
 
 覆写参数需要 Stash 5.0 及以上。
 
@@ -49,7 +53,7 @@ Surge 和 Stash 的脚本默认一天更新一次，想马上用新版，在工�
 
 参数、画图、自定义服务商等见[使用说明](docs/USAGE.md)，自己构建见[开发说明](docs/DEVELOPMENT.md)。
 
-> 真机验证过：Surge 和 Loon 的文字回答，视觉智能；续聊和 Gemini 画图的写法由 [@Rabbit-Spec](https://github.com/Rabbit-Spec) 在 iOS 和 Mac 上测试过；Quantumult X 的远程重写导入由 [@macdaox](https://github.com/macdaox) 在真机上测试过。
+> 原项目的真机验证记录：Surge 和 Loon 的文字回答，视觉智能；续聊和 Gemini 画图的写法由 [@Rabbit-Spec](https://github.com/Rabbit-Spec) 在 iOS 和 Mac 上测试过；Quantumult X 的远程重写导入由 [@macdaox](https://github.com/macdaox) 在真机上测试过。
 > 其余画图、写作工具、账号名，Quantumult X 导入之后的运行，以及 Stash 没在真机上用过，依据抓包、官方文档和自动测试编写；设置面板换了新界面，还没有在真机上看过。
 
 ## 免责声明

@@ -12,6 +12,7 @@ import { failureText } from "./llm.mjs";
 import { isChatModel, listModels } from "./models.mjs";
 import { describeEntry, describeTest } from "./panel.mjs";
 import { DEFAULT_PROVIDER, PROVIDERS, resolveProviderName } from "./providers.mjs";
+import { answerParts } from "./search.mjs";
 import { clearSettings, loadArgs, readSettings, saveSettings } from "./settings.mjs";
 import { isSettingName, normalizeValues } from "./settings-rules.mjs";
 import { readState, recordTest, resetStats } from "./state.mjs";
@@ -209,9 +210,9 @@ async function test({ values, prompt }) {
 	const cfg = resolveConfig(draftArgs(values));
 	if (!cfg.ok) return { ok: false, error: plain(cfg.error) };
 	const text = typeof prompt === "string" ? prompt.trim().slice(0, 2000) : "";
-	const { reply, ...result } = await testModel(cfg, { ...(text && { text }), timeout: Math.min(cfg.timeout, WAIT.test) });
+	const { reply, searched, sources, ...result } = await testModel(cfg, { ...(text && { text }), timeout: Math.min(cfg.timeout, WAIT.test) });
 	recordTest(result);
-	return { ok: result.ok, label: cfg.label, model: cfg.model, ms: result.ms, ...(result.ok ? { reply } : { error: result.error }) };
+	return { ok: result.ok, label: cfg.label, model: cfg.model, ms: result.ms, ...(result.ok ? { reply, ...(cfg.search && { searched, parts: answerParts(reply, sources) }) } : { error: result.error }) };
 }
 
 /**

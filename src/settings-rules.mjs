@@ -82,6 +82,9 @@ const toggle = raw => {
 };
 
 const RULES = {
+	WebSearch: toggle,
+	XSearch: toggle,
+	ReadURL: toggle,
 	Provider: raw => {
 		if (!raw.trim()) return ok("");
 		const name = resolveProviderName(raw);

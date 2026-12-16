@@ -2,7 +2,7 @@ import { secondsLeft } from "./budget.mjs";
 import { base64ToBytes, bytesToBase64, describeImage, randomHex } from "./bytes.mjs";
 import { IMAGE_HOST, IMAGE_PATH, USER_AGENT } from "./constants.mjs";
 import { headerOf } from "./headers.mjs";
-import { UpstreamError, endpoint, errorMessage, failureText, fetchWithRetry, mergeHeaders, notJsonError } from "./llm.mjs";
+import { UpstreamError, apiRoot, endpoint, errorMessage, fetchWithRetry, mergeHeaders, networkFailure, notJsonError } from "./llm.mjs";
 import { CHUNK_CHARS, MAX_CHUNKS, saveImage } from "./state.mjs";
 import { GEMINI_ROOT, isGeminiURL } from "./urls.mjs";
 
@@ -44,7 +44,7 @@ export function buildImageRequest(image, prompt) {
 		};
 	}
 	return {
-		url: endpoint(image.baseURL, "/images/generations"),
+		url: endpoint(apiRoot(image.baseURL), "/images/generations"),
 		headers: mergeHeaders({ ...headers, ...(image.key && { Authorization: `Bearer ${image.key}` }) }, image.headers),
 		body: JSON.stringify({ model: image.model, prompt, ...image.extra }),
 	};
@@ -110,11 +110,12 @@ export function parseImageResponse(status, body, contentType) {
  * @throws {UpstreamError} 下载失败时
  */
 async function downloadImage(url, { timeout, policy }) {
+	const started = Date.now();
 	let response;
 	try {
 		response = await fetchWithRetry({ url, method: "GET", headers: { Accept: "image/*", "User-Agent": USER_AGENT }, timeout, "binary-mode": true, ...(policy && { policy }) });
 	} catch (error) {
-		throw new UpstreamError(`下载图片失败：${failureText(error)}`);
+		throw new UpstreamError(`下载图片失败：${networkFailure(error, "图片下载", started, timeout)}`);
 	}
 	if (response.status < 200 || response.status >= 300) throw new UpstreamError(`下载图片失败：HTTP ${response.status}`, response.status);
 	const data = response.bodyBytes ?? response.body;
@@ -137,7 +138,7 @@ export async function generateImage(image, prompt, { timeout, policy }) {
 	try {
 		response = await fetchWithRetry({ ...request, method: "POST", timeout, ...(policy && { policy }) });
 	} catch (error) {
-		throw new UpstreamError(`连不上画图服务：${failureText(error)}`);
+		throw new UpstreamError(`连不上画图服务：${networkFailure(error, "图片生成", started, timeout)}`);
 	}
 	const result = parseImageResponse(response.status, typeof response.body === "string" ? response.body : "", headerOf(response.headers, "content-type"));
 	// 下载只能用生成剩下的时间，两段加起来不能超过总时限

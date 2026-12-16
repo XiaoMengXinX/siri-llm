@@ -73,6 +73,10 @@ const provider = await startUpstream(async (req, res) => {
 		const user = req.body.messages.filter(message => message.role === "user").at(-1)?.content ?? "";
 		return json(res, { choices: [{ message: { content: `这是模拟模型的回答。\n你问的是：${user}\n系统提示词一共 ${system.length} 个字。` } }] });
 	}
+	if (path.endsWith("/responses")) {
+		const content = [{ type: "output_text", text: "这是模拟搜索结果。", annotations: [{ type: "url_citation", url: "https://example.com/", title: "示例来源" }] }];
+		return json(res, { output: [{ type: "web_search_call", status: "completed" }, { type: "message", content }] });
+	}
 	if (path.endsWith("/images/generations")) return json(res, { data: [{ b64_json: gradientPng(320, 200).toString("base64") }] });
 	if (path.endsWith("/models")) return json(res, { data: ["fake-chat-1", "fake-chat-2", "fake-reasoner", "fake-image-1", "fake-image-2"].map(id => ({ id })) });
 	if (path === "/user/balance") return json(res, { is_available: true, balance_infos: [{ currency: "CNY", total_balance: "88.80" }] });

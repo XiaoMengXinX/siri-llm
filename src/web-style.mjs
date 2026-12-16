@@ -187,6 +187,8 @@ textarea[readonly]{color:var(--muted)}
 .result.good .meta{color:var(--good)}
 .result.bad .meta{color:var(--bad)}
 .result .reply{font-size:14px;line-height:1.52;white-space:pre-wrap;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
+.result .reply a{color:var(--link);margin-inline:3px;text-decoration:underline}
+.row>.switch{margin-left:auto}
 .result.bad .reply{color:var(--bad)}
 .result img{display:block;max-width:100%;height:auto;margin-top:10px;border-radius:10px}
 .spin{flex:none;width:15px;height:15px;border:1.8px solid var(--line-strong);border-top-color:var(--link);border-radius:50%;animation:spin .75s linear infinite}

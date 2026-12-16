@@ -8,6 +8,7 @@ import { callModel, imageRejected, toolsRejected } from "./llm.mjs";
 import { complete, log, setLogLevel } from "./log.mjs";
 import { notify } from "./notify.mjs";
 import { APP, FIX_HINT, PARAMS } from "./platform.mjs";
+import { citedAnswer } from "./search.mjs";
 import { recallConversation, rememberConversation } from "./session.mjs";
 import { loadArgs } from "./settings.mjs";
 import { IMAGE_GONE, SIRI_VISION_MODEL_ID, buildComposeBody, buildSiriBody, buildSiriImageBody, deriveSummary, describeShape, detectRequest, newSessionId, parseSiriRequest, sessionIdOf, stripImages, userText } from "./siri.mjs";
@@ -65,7 +66,7 @@ function readRequest(raw, headers) {
 }
 
 /**
- * 请求模型。模型或中转不支持工具调用时，去掉工具再试一次（这时只能聊天，不能画图）。
+ * 仅启用画图时保留普通对话重试。搜索工具被拒绝时直接提示。
  * @param {object} cfg resolveConfig 的成功结果
  * @param {object[]} input 内部消息
  * @param {object[]|undefined} tools 可以让模型调用的工具
@@ -74,9 +75,9 @@ function readRequest(raw, headers) {
  */
 async function askModel(cfg, input, tools, left) {
 	try {
-		return await callModel(cfg, input, { tools, timeout: left() });
+		return await callModel(cfg, input, { tools, search: cfg.search, timeout: left() });
 	} catch (error) {
-		if (!tools || !toolsRejected(error) || left() < MIN_SECONDS) throw error;
+		if (cfg.search || !tools || !toolsRejected(error) || left() < MIN_SECONDS) throw error;
 		log.warn("模型或中转不支持工具调用，改用普通对话（这样不能画图）");
 		return callModel(cfg, input, { timeout: left() });
 	}
@@ -161,7 +162,7 @@ async function converse(cfg, messages, started) {
 	}
 	const call = reply.toolCalls.find(item => item.name === IMAGE_TOOL.name);
 	if (call) return drawImage(cfg, messages, call, reply.text, left);
-	const text = reply.text.trim();
+	const text = citedAnswer(reply);
 	return text ? { ok: true, kind: "text", text } : fail("模型没有返回内容。");
 }
 

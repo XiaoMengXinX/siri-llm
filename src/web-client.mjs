@@ -357,8 +357,11 @@ export function client(boot) {
 
 	/** 测试结果（概览和模型页共用） */
 	const testResultRow = result => {
-		const meta = [result.ok ? "成功" : "失败", result.ms === undefined ? "" : seconds(result.ms), result.label ? result.label + SEP + result.model : ""].filter(Boolean).join(SEP);
-		return resultRow({ ok: result.ok, meta, body: result.ok ? result.reply || "（模型没有返回内容）" : result.error });
+		const search = result.searched === undefined ? "" : result.searched ? "已联网" : "未收到联网记录";
+		const meta = [result.ok ? "成功" : "失败", search, result.ms === undefined ? "" : seconds(result.ms), result.label ? result.label + SEP + result.model : ""].filter(Boolean).join(SEP);
+		const body = result.ok ? result.reply || "（模型没有返回内容）" : result.error;
+		const parts = result.parts?.map(part => typeof part === "string" ? part : h("a", { href: part.url, target: "_blank", rel: "noopener noreferrer" }, part.title));
+		return resultRow({ ok: result.ok, meta, body: result.reply && parts ? parts : body });
 	};
 
 	const heroCard = () => {
@@ -564,6 +567,21 @@ export function client(boot) {
 		return group("对话模型", rows, item.relay ? "自己搭的中转不需要密钥时，密钥可以留空。\n地址写到 /v1 为止，只写域名会自动补上 /v1。" : "密钥在服务商的开发者平台创建。\n网页版订阅的登录用不了。", MODEL_HINT);
 	};
 
+	const searchCard = () => {
+		const item = provider();
+		const enabled = val("WebSearch") === "1";
+		const toggle = (name, title) => row(label(title), switchControl(val(name) === "1", title, next => {
+			edit(name, next ? "1" : "0");
+			renderOne("search");
+		}));
+		const rows = [toggle("WebSearch", "联网搜索")];
+		if (enabled && item.id === "grok") rows.push(toggle("XSearch", "搜索 X"));
+		if (enabled && item.id === "deepseek") rows.push(toggle("ReadURL", "阅读链接"));
+		let note = "Siri 对话和连接测试由模型按需搜索，服务商可能另行收费。";
+		if (enabled && (item.relay || item.custom)) note += " 中转需支持 Responses 或 Claude 的联网工具。";
+		return group("搜索", rows, note);
+	};
+
 	const testCard = () =>
 		card(
 			{ title: "测试连接", hint: "直接试用上方未保存的设置。" },
@@ -592,7 +610,7 @@ export function client(boot) {
 			}
 		}
 		const same = item && item.id === chat.id ? "和对话用的是同一把密钥。\n" : "";
-		return group("绘图", rows, item ? same + "对话模型需要支持工具调用，才能自己决定要不要画图。\n图片要小于 9 MB。" : "选一家，就能让 Siri 画图。\n画图和对话用同一家的密钥。");
+		return group("绘图", rows, item ? same + "对话模型需要支持工具调用，才能自己决定要不要画图。\n图片要小于 9 MB。试画最多等 55 秒，Siri 使用通用设置里的等待时间。" : "选一家，就能让 Siri 画图。\n画图和对话用同一家的密钥。");
 	};
 
 	// ---------- 提示词页 ----------
@@ -753,13 +771,13 @@ export function client(boot) {
 	/** 页面 → 里面的卡片（id 就是 renderOne 用的名字） */
 	const PAGES = [
 		{ id: "overview", label: "概览", glyph: "home", cards: ["hero", "stats", "takeover", "history"] },
-		{ id: "models", label: "模型", glyph: "cpu", cards: ["model", "test", "image"] },
+		{ id: "models", label: "模型", glyph: "cpu", cards: ["model", "search", "test", "image"] },
 		{ id: "prompts", label: "提示词", glyph: "text", cards: ["prompt:SystemPrompt", "prompt:ComposePrompt", "prompt:VisionPrompt"] },
 		{ id: "features", label: "接管", glyph: "toggle", cards: ["intro", "feature:vision", "feature:compose", "feature:chat", "feature:account"] },
 		{ id: "settings", label: "设置", glyph: "sliders", cards: ["look", "general", "maintenance", "about"] },
 	];
 
-	const BUILDERS = { hero: heroCard, stats: statsCard, takeover: takeoverCard, history: historyCard, model: modelCard, test: testCard, image: imageCard, intro: introCard, look: lookCard, general: generalCard, maintenance: maintenanceCard, about: aboutCard };
+	const BUILDERS = { hero: heroCard, stats: statsCard, takeover: takeoverCard, history: historyCard, model: modelCard, search: searchCard, test: testCard, image: imageCard, intro: introCard, look: lookCard, general: generalCard, maintenance: maintenanceCard, about: aboutCard };
 
 	/** 按 id 生成一张卡片 */
 	const build = id => {
