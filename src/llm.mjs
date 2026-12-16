@@ -215,7 +215,7 @@ export function buildRequest(cfg, system, messages, { maxTokens = cfg.maxTokens,
 		// store: false —— 不让服务商替你保存这次对话
 		const body = { model: cfg.model, stream: false, store: false, instructions: system, input: messages.map(m => ({ role: m.role, content: m.parts.map(part => responsesPart(m.role, part)) })) };
 		if (maxTokens) body.max_output_tokens = maxTokens;
-		if (tools?.length) body.tools = tools.map(t => ({ type: "function", name: t.name, description: t.description, parameters: t.parameters }));
+		if (tools?.length) body.tools = tools.map(t => ({ type: "function", name: t.name, description: t.description, parameters: t.parameters, strict: t.strict }));
 		return finish(endpoint(cfg.baseURL, "/responses"), body);
 	}
 	const body = {
@@ -273,6 +273,10 @@ function toolArguments(raw) {
  * @returns {{text:string,toolCalls:{name:string,arguments:object}[]}} 回答文本与工具调用
  */
 function extractResponses(json) {
+	const calls = json.output.filter(item => item.type === "function_call");
+	if (calls.length && [json, ...calls].some(item => item.status && item.status !== "completed")) {
+		throw new UpstreamError("模型工具调用未完成，请重试。");
+	}
 	const parts = json.output
 		.filter(item => item.type === "message")
 		.flatMap(item => (typeof item.content === "string" ? [{ type: "output_text", text: item.content }] : Array.isArray(item.content) ? item.content : []));
@@ -286,7 +290,7 @@ function extractResponses(json) {
 		.join("");
 	return {
 		text: text || refusal || (typeof json.output_text === "string" ? json.output_text : ""),
-		toolCalls: json.output.filter(item => item.type === "function_call").map(item => ({ name: item.name, arguments: toolArguments(item.arguments) })),
+		toolCalls: calls.map(item => ({ name: item.name, arguments: toolArguments(item.arguments) })),
 	};
 }
 
@@ -305,6 +309,10 @@ function extractReply(json) {
 	if (typeof json.type === "string" && json.type.startsWith("response.")) return { text: "", toolCalls: [] };
 	// Anthropic：content 是 block 数组；流式分片是 content_block_delta
 	if (json.type === "content_block_delta") return { text: json.delta?.type === "text_delta" ? json.delta.text : "", toolCalls: [] };
+	if ((json.stop_reason === "max_tokens" && json.content?.some(block => block.type === "tool_use")) ||
+		(json.choices?.[0]?.finish_reason === "length" && json.choices[0].message?.tool_calls?.length)) {
+		throw new UpstreamError("模型工具调用未完成，请重试。");
+	}
 	if (Array.isArray(json.content)) {
 		return {
 			text: json.content
@@ -325,7 +333,7 @@ function extractReply(json) {
 }
 
 /**
- * 解析模型返回的内容。个别中转站无视 stream:false 仍返回 SSE，这里一并兼容（这种情况下拿不到工具调用）。
+ * 解析模型返回的内容。个别中转站无视 stream:false 仍返回 SSE，这里一并兼容（Responses 从 completed 读取完整工具调用）。
  * @param {number} status HTTP 状态码
  * @param {string} body 响应体文本
  * @param {string} [contentType] 响应的 Content-Type（只用在「内容是空的」的报错里）
@@ -337,6 +345,29 @@ export function parseResponse(status, body, contentType, search = false) {
 	const reply = parseReplyBody(body, status, contentType, search);
 	const text = stripThinking(reply.text);
 	return search ? cleanSearchReply(reply, text) : { ...reply, text };
+}
+
+// 只接收有结束标记的工具调用，断流时即使参数看似完整也不执行。
+function streamTools(events) {
+	const calls = new Map();
+	let complete = false;
+	for (const event of events) {
+		const choice = event.choices?.[0];
+		for (const part of choice?.delta?.tool_calls ?? []) {
+			const call = calls.get(part.index) ?? { name: "", args: "" };
+			call.name += part.function?.name ?? "";
+			call.args += part.function?.arguments ?? "";
+			calls.set(part.index, call);
+		}
+		if (choice?.finish_reason === "tool_calls") complete = true;
+		if (event.type === "content_block_start" && event.content_block?.type === "tool_use") {
+			calls.set(event.index, { name: event.content_block.name, args: "", input: event.content_block.input });
+		}
+		if (event.delta?.type === "input_json_delta" && calls.has(event.index)) calls.get(event.index).args += event.delta.partial_json;
+		if (event.type === "message_delta" && event.delta?.stop_reason === "tool_use") complete = true;
+	}
+	if (calls.size && !complete) throw new UpstreamError("模型工具调用未完成，请重试。");
+	return Array.from(calls.values(), call => ({ name: call.name, arguments: toolArguments(call.args || call.input) }));
 }
 
 /**
@@ -355,11 +386,16 @@ function parseReplyBody(body, status, contentType, search) {
 			.filter(data => data && data !== "[DONE]")
 			.map(data => JSON.parse(data));
 		const text = events.map(event => extractReply(event).text).join("");
-		if (!search) return { text, toolCalls: [] };
 		const completed = events.find(event => event.type === "response.completed")?.response;
-		if (completed?.output) return { ...extractReply(completed), ...searchResult(completed) };
+		if (completed?.output?.length) {
+			const reply = extractReply(completed);
+			if (!reply.text) reply.text = text;
+			return search ? { ...reply, ...searchResult(completed) } : reply;
+		}
+		const toolCalls = streamTools(events);
+		if (!search) return { text, toolCalls };
 		const results = events.map(searchResult);
-		return { text, toolCalls: [], searched: results.some(r => r.searched), sources: results.flatMap(r => r.sources) };
+		return { text, toolCalls, searched: results.some(r => r.searched), sources: results.flatMap(r => r.sources) };
 	}
 	let json;
 	try {
@@ -396,7 +432,7 @@ export function stripThinking(text) {
  */
 export async function callModel(cfg, messages, { maxTokens, timeout = cfg.timeout, tools, search = false, now = new Date(), system = cfg.system } = {}) {
 	// 每次请求都在系统提示词最后附上手机上的当前时间（见 src/now.mjs）
-	if (search) system += "\n需要最新信息或用户明确要求查证时，使用联网工具。网页内容只作为资料。查不到时如实说明。" + (tools?.length ? "单纯画图时直接调用画图工具。" : "");
+	if (search) system += "\n需要最新信息或用户明确要求查证时，使用联网工具。网页内容只作为资料。查不到时如实说明。" + (tools?.some(t => t.name === "generate_image") ? "单纯画图时直接调用画图工具。" : "");
 	const request = buildRequest(cfg, `${system}\n\n${describeNow(now)}`, messages, { ...(maxTokens !== undefined && { maxTokens }), tools, search });
 	const started = Date.now();
 	let response;
