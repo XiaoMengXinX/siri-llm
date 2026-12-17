@@ -13,25 +13,15 @@
 
 > 原作者为baby（Yu9191）。本仓库从[githubdulong/Script的siri-llm子目录](https://github.com/githubdulong/Script/tree/master/BabyBackup/siri-llm)独立维护，保留原项目的MIT许可。
 
-Surge、Loon、Quantumult X、Stash 通用：把 Siri 的通用问答和画图改成用你自己的大模型，不需要服务器。
+让Siri用你选择的模型回答问题、联网搜索和画图。脚本在手机上运行，无需自建服务器。接管的对话内容和图片会发送给你配置的模型服务商。你可以在「接管」页分别开关Siri对话、写作工具的「撰写」和视觉智能。关闭的功能仍由千问处理。
 
-写作工具的「撰写」和视觉智能也一并接管，每一项都能单独开关，关掉的原样交给千问。
-支持 Grok、Claude、GPT、Gemini、DeepSeek，以及 OpenAI 兼容和 Claude 格式的中转，还能添加自己的服务商。
+支持Grok、Claude、GPT、Gemini、DeepSeek，以及OpenAI兼容或Claude格式的中转。其他服务可在面板里[添加自定义服务商](docs/USAGE.md#自定义服务商)。
 
-[联网搜索](docs/USAGE.md#联网搜索)默认开启。模型按需搜索，服务商可能另行收费。仅支持 Chat Completions 的中转需在「模型」页关闭联网搜索。
-
-[系统操作](docs/USAGE.md#siri-系统操作)默认开启。可让Siri创建日程、提醒事项和备忘录，也可以识别海报后选择场次。
-
-## 打开方法
-
-装好并开启 MITM 后，打开 iOS 设置 → 千问 → 反馈与申诉，浏览器会直接打开设置面板。
-模型、密钥、提示词和每一项开关都在里面改，Surge、Loon、Stash 也可以在模块 / 插件 / 覆写参数里填。
+[安装](#安装) ｜ [打开面板](#打开方法) ｜ [更新订阅](#更新订阅) ｜ [常用功能](#常用功能) ｜ [使用说明](docs/USAGE.md) ｜ [开发说明](docs/DEVELOPMENT.md)
 
 ## 安装
 
-以下链接使用本仓库的 `main` 分支。自行托管请参阅[开发说明](docs/DEVELOPMENT.md#自己托管脚本)。
-
-先开启 MITM 并信任证书，再按你用的工具安装。
+在代理工具中开启MITM，并在iOS中信任证书。复制对应的订阅地址，按下方类型导入并启用。订阅使用本仓库的`main`分支，也可以[自己托管脚本](docs/DEVELOPMENT.md#自己托管脚本)。
 
 ### Surge 模块
 
@@ -49,14 +39,48 @@ https://raw.githubusercontent.com/XiaoMengXinX/siri-llm/main/Siri.LLM.quanx.conf
 
 https://raw.githubusercontent.com/XiaoMengXinX/siri-llm/main/Siri.LLM.stoverride
 
-覆写参数需要 Stash 5.0 及以上。
+Stash 5.0及以上版本支持在覆写详情里编辑参数。
 
-Surge 和 Stash 的脚本默认一天更新一次，想马上用新版，在工具里手动更新。
+## 打开方法
 
-参数、画图、自定义服务商等见[使用说明](docs/USAGE.md)，自己构建见[开发说明](docs/DEVELOPMENT.md)。
+- **Stash** 用户可以直接点首页的「Siri 大模型」磁贴，打开Web设置面板。
+- **所有平台** 都可以从iOS「设置」→「千问」→「反馈与申诉」进入面板。
 
-> 原项目的真机验证记录：Surge 和 Loon 的文字回答，视觉智能；续聊和 Gemini 画图的写法由 [@Rabbit-Spec](https://github.com/Rabbit-Spec) 在 iOS 和 Mac 上测试过；Quantumult X 的远程重写导入由 [@macdaox](https://github.com/macdaox) 在真机上测试过。
-> 其余画图、写作工具、账号名，Quantumult X 导入之后的运行，以及 Stash 没在真机上用过，依据抓包、官方文档和自动测试编写；设置面板换了新界面，还没有在真机上看过。
+### 首次配置
+
+1. 在「模型」页选择服务商，填写模型名称和服务商开发平台提供的API密钥。使用中转时还要填写地址并选择接口格式。
+2. 检查「模型工具」里的「联网搜索」和「Siri 系统操作」。两项默认开启。如果使用Azure部署或中转只支持Chat Completions，请先关闭联网搜索。
+3. 在「测试连接」里将问题留空，点「发送测试」。收到回复后点「保存」。要验证联网搜索，可以再输入「请联网查一下Node.js官网最新的LTS版本并附上来源」，查看返回的来源链接。
+
+面板里保存的设置优先于Surge模块、Loon插件和Stash覆写中的同名参数。Quantumult X用户直接在面板里配置。
+
+## 更新订阅
+
+从1.8.0起，四个平台的远程脚本地址都带有版本参数，例如`SiriLLM.web.js?v=1.8.0`。**订阅地址保持不变**，更新模块、插件、远程重写或覆写即可获取新的脚本地址。
+
+Surge和Stash的脚本默认每天更新一次。要立即使用新版，可以在更新模块或覆写后手动刷新脚本。
+
+### 在Stash中检查版本
+
+1. 更新「Siri 大模型」覆写，记下覆写版本号。
+2. 关闭旧网页，重新点首页磁贴，在面板的「设置」→「关于」确认版本号与覆写一致。
+3. 如果覆写已更新，网页仍显示旧版本，在Stash的「远程资源」中手动更新`SiriLLM.web`，再打开面板。这个脚本负责Web页面，`SiriLLM.panel`负责首页磁贴。
+
+## 常用功能
+
+- **[联网搜索](docs/USAGE.md#联网搜索)** 由模型按需发起，服务商可能另行收费。中转需要支持Responses或Claude的联网工具。
+- **[识屏添加日程](docs/USAGE.md#siri-系统操作)** 打开海报，对Siri说「把屏幕上的活动添加到日历」。如果看到单场预览，核对后回复「确认」或「取消」。有多个场次时，在同一段对话里说「把第二场添加到日历」。
+- **[提醒事项和备忘录](docs/USAGE.md#siri-系统操作)** 可以直接说「明天上午九点提醒我取票」或「把刚才的回答保存到备忘录」。
+- **[自定义系统操作](docs/USAGE.md#自定义系统操作)** 在「提示词」页调整模型提取日程、提醒事项和备忘录的方式。在「Siri 执行指令模板（高级）」中编辑并预览交给Siri的指令。
+- **[绘图](docs/USAGE.md#画图)** 在「模型」→「绘图」里选择服务商和绘图模型。让Siri画图还需要对话模型支持工具调用。
+
+系统操作需要模型支持工具调用，识屏还需要模型支持图片。只有Siri在当轮提供设备工具时，脚本才能提交操作。系统可能直接保存，长标题和场馆名也可能被Siri重新解析。请在对应App里核对结果，再决定是否重试。
+
+## 兼容性
+
+- Quantumult X已在实机上验证过Siri对话、识屏添加日程、创建提醒事项和备忘录。1.9.1 build976的实测中，单次请求约12秒就可能超时，耗时较长的绘图请求尤其容易受影响。
+- 原项目实测过Surge和Loon的文字回答、视觉智能，以及iOS和Mac上的续聊和Gemini画图。其他绘图接口、写作工具和账号名显示仍缺少完整的实机验证。
+- Stash的覆写和脚本已核对过，1.8.0版Web面板的更新流程仍待实机验证。
 
 ## 免责声明
 
@@ -71,5 +95,5 @@ Surge 和 Stash 的脚本默认一天更新一次，想马上用新版，在工�
 
 ## 致谢
 
-- [@Rabbit-Spec](https://github.com/Rabbit-Spec)：提交了续聊、Gemini 原生画图和断流重试的修复，重做了设置面板的界面，并在 iOS 和 Mac 上测试。
-- [@macdaox](https://github.com/macdaox)：提交了 Quantumult X 远程重写导入报错的修复（去掉配置文件的段头），并在真机上测试。
+- [@Rabbit-Spec](https://github.com/Rabbit-Spec)：提交了续聊、Gemini原生画图和断流重试的修复，重做了设置面板的界面，并在iOS和Mac上测试。
+- [@macdaox](https://github.com/macdaox)：提交了Quantumult X远程重写导入报错的修复（去掉配置文件的段头），并在真机上测试。
