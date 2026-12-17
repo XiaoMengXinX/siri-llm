@@ -82,7 +82,7 @@ test("请求脚本读的是合并后的配置：模块参数没配好，面板�
 	assert.equal(contentOf(surge.done[0].response), "来自面板设置的回答");
 	assert.equal(up.requests[0].body.model, "panel-model");
 	assert.equal(up.requests[0].headers.authorization, "Bearer panel-key");
-	assert.ok(up.requests[0].body.messages[0].content.startsWith("模块里的提示词"), "没在面板里改的项，仍然用模块参数");
+	assert.ok(up.requests[0].body.instructions.startsWith("模块里的提示词"), "没在面板里改的项，仍然用模块参数");
 	// 「最多等待」是共用的预算，发请求时已经用掉了几毫秒，所以是 29 或 30
 	assert.ok(surge.calls[0].timeout >= 29 && surge.calls[0].timeout <= 30, `等待时间应该来自模块参数的 30 秒：${surge.calls[0].timeout}`);
 });
@@ -96,7 +96,7 @@ test("面板里改的系统提示词，下一次 Siri 提问就用上；改回�
 		surge.done.length = 0;
 		setInput({ body: messages("你好"), argument: moduleArgs });
 		await request();
-		return up.requests.at(-1).body.messages[0].content;
+		return up.requests.at(-1).body.instructions;
 	};
 	assert.ok((await ask()).startsWith("模块里的提示词"));
 	saveSettings({ set: { SystemPrompt: '面板里的提示词，有"引号"\n和换行' } });

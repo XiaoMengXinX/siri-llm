@@ -73,7 +73,7 @@ test("请求脚本（打包后）：追问发往带会话号的地址，取回�
 	const up = await startUpstream((_, res) => reply(res, openaiReply(`第${up.requests.length}次回答`)));
 	t.after(() => up.close());
 	const surge = createSurge();
-	const argument = argString({ Provider: "relay", RelayURL: `${up.url}/v1`, RelayModel: "m", RelayKey: "k" });
+	const argument = argString({ Provider: "relay", RelayURL: `${up.url}/v1`, RelayModel: "m", RelayKey: "k", WebSearch: "0" });
 	const first = parseFrames((await runBundle("SiriLLM.request.js", { surge, body: ask, argument })).response.body);
 	const session = first.find(f => f.event === "session.created").data["session.created"].id;
 	const url = `https://prod-yabuli.qianwen.com/v1/sessions/${session}/responses`;
@@ -228,7 +228,9 @@ test("设置面板（打包后）：入口直接跳到面板页；页面脚本�
 	panel.button("发送测试").click();
 	await panel.settle();
 	assert.equal(panel.section("测试连接").querySelector(".reply").textContent, "打包后的测试回答");
-	assert.equal(up.requests.find(request => request.url.endsWith("/chat/completions")).body.model, "bundle-model-b", "测试用的是还没保存的草稿");
+	const sent = up.requests.find(request => request.url.endsWith("/responses")).body;
+	assert.equal(sent.tools[0].type, "web_search");
+	assert.equal(sent.model, "bundle-model-b", "测试用的是还没保存的草稿");
 	assert.equal(surge.store.has("SiriLLMSettings"), false);
 
 	panel.button("保存").click();

@@ -41,7 +41,7 @@ const expectSystem = (actual, prompt) => {
 	assert.match(actual.slice(prompt.length), NOW_LINE);
 };
 /** 用本地假上游当「中转」的参数 */
-const relayArgs = (up, extra = {}) => ({ Provider: "relay", RelayURL: `${up.url}/v1`, RelayModel: "m-1", RelayKey: "k-123", ...extra });
+const relayArgs = (up, extra = {}) => ({ Provider: "relay", RelayURL: `${up.url}/v1`, RelayModel: "m-1", RelayKey: "k-123", WebSearch: "0", ...extra });
 const imageUrlOf = frames => frames.find(f => f.event.endsWith("image_generator_call.images[].added")).data["session.response.choices[].items[].image_generator_call.images[].added"].image.url;
 
 test("中转（OpenAI 格式）：请求正确、回答被包成 Siri 事件、状态被记录", async t => {
@@ -73,7 +73,7 @@ test("官方服务商按预设地址请求：Grok", async t => {
 	t.after(() => up.close());
 	surge.reset();
 	surge.route = url => url.replace("https://api.x.ai", up.url);
-	const { json } = await trigger({ args: { Provider: "grok", GrokKey: "xai-9", GrokModel: "grok-test" } });
+	const { json } = await trigger({ args: { Provider: "grok", GrokKey: "xai-9", GrokModel: "grok-test", WebSearch: "0" } });
 	assert.equal(json.content, "来自 Grok");
 	assert.equal(up.requests[0].url, "/v1/chat/completions");
 	assert.equal(up.requests[0].headers.authorization, "Bearer xai-9");
@@ -93,7 +93,10 @@ test("官方服务商按预设地址请求：Claude（x-api-key，不带 Authori
 	assert.equal(req.headers["anthropic-version"], "2023-06-01");
 	assert.equal(req.headers.authorization, undefined);
 	assert.equal(req.body.max_tokens, 16000);
-	expectSystem(req.body.system, defaultSystemPrompt(false));
+	assert.equal(req.body.tools[0].name, "web_search");
+	assert.ok(req.body.system.startsWith(defaultSystemPrompt(false)));
+	assert.match(req.body.system, /使用联网工具/);
+	assert.match(req.body.system.slice(req.body.system.lastIndexOf("\n\n当前时间")), NOW_LINE);
 });
 
 test("看图：deepseek-flash 和 Gemini 收到图片，deepseek-v4-pro 收到文字说明", async t => {
@@ -114,7 +117,7 @@ test("看图：deepseek-flash 和 Gemini 收到图片，deepseek-v4-pro 收到�
 	assert.ok(!JSON.stringify(up.requests[1].body).includes("QUJDRA"), "图片数据不能发给不识图的模型");
 
 	surge.route = url => url.replace("https://generativelanguage.googleapis.com", up.url);
-	await trigger({ body, args: { Provider: "gemini", GeminiKey: "AIza-g" } });
+	await trigger({ body, args: { Provider: "gemini", GeminiKey: "AIza-g", WebSearch: "0" } });
 	assert.equal(up.requests[2].url, "/v1beta/openai/chat/completions");
 	assert.equal(up.requests[2].body.model, "gemini-3.5-flash-lite");
 	assert.deepEqual(up.requests[2].body.messages[1].content[0], image);
@@ -125,7 +128,7 @@ test("GPT：默认的 gpt-6-luna 带 reasoning_effort none 和画图工具；换
 	t.after(() => up.close());
 	surge.reset();
 	surge.route = url => url.replace("https://api.openai.com", up.url);
-	const args = { Provider: "openai", OpenAIKey: "sk-o", ImageProvider: "openai" };
+	const args = { Provider: "openai", OpenAIKey: "sk-o", ImageProvider: "openai", WebSearch: "0" };
 
 	await trigger({ args });
 	assert.deepEqual([up.requests[0].body.model, up.requests[0].body.reasoning_effort, up.requests[0].body.tools?.length], ["gpt-6-luna", "none", 1]);

@@ -22,6 +22,8 @@ const PROMPT_IMAGE_NOTICE = "如果用户消息里出现「[图片：…]」这�
  */
 export const defaultSystemPrompt = canDraw => [...PROMPT_BASE, PROMPT_TRIGGER, PROMPT_TIME, canDraw ? PROMPT_DRAW : PROMPT_NO_DRAW, PROMPT_VIDEO, PROMPT_IMAGE_NOTICE].join("\n");
 
+export const TOOL_DEFAULTS = { SiriActions: "1", WebSearch: "1" };
+
 /** 账号名默认显示什么：模型名和余额（没有余额的服务商只显示模型名） */
 export const DEFAULT_ACCOUNT_TEXT = "{model} · {balance}";
 
@@ -216,7 +218,7 @@ export function resolveConfig(args) {
 	const maxTokens = Number.parseInt(text("MaxTokens"), 10);
 	return {
 		...base,
-		search: text("WebSearch") === "1" ? { x: text("XSearch") === "1", readURL: text("ReadURL") !== "0" } : null,
+		search: (args.WebSearch ?? TOOL_DEFAULTS.WebSearch) === "1" ? { x: text("XSearch") === "1", readURL: text("ReadURL") !== "0" } : null,
 		maxTokens: maxTokens > 0 ? maxTokens : undefined,
 		timeout: Math.min(TIMEOUT.max, Math.max(TIMEOUT.min, Number.parseInt(text("Timeout"), 10) || TIMEOUT.default)),
 		policy: text("Policy") || undefined,

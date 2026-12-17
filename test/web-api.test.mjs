@@ -208,7 +208,7 @@ async function chatServer(t, content = "pong 的回答") {
 test("test：用草稿里的设置问一句，不保存；带上系统提示词和当前时间；结果记下来（保存同样的设置后能看到）", async t => {
 	const up = await chatServer(t, "你好，我是测试里的模型。");
 	fresh({ Provider: "grok" });
-	const draft = { Provider: "relay", RelayURL: `${up.url}/v1`, RelayModel: "draft-model", RelayKey: "draft-key", SystemPrompt: "你是测试助手" };
+	const draft = { Provider: "relay", RelayURL: `${up.url}/v1`, RelayModel: "draft-model", RelayKey: "draft-key", WebSearch: "0", SystemPrompt: "你是测试助手" };
 	const result = await api("test", { values: draft, prompt: "你好吗" });
 	assert.equal(result.ok, true);
 	assert.equal(result.label, "中转");
@@ -237,7 +237,7 @@ test("test：不写问题就问「只回复：pong」；问题太长会截断；
 	await api("test", {});
 	await api("test", { prompt: "   " });
 	await api("test", { prompt: "长".repeat(5000) });
-	const asked = up.requests.map(request => request.body.messages.at(-1).content);
+	const asked = up.requests.map(request => request.body.input.at(-1).content[0].text);
 	assert.equal(asked[0], "只回复：pong");
 	assert.equal(asked[1], "只回复：pong");
 	assert.equal(asked[2].length, 2000);

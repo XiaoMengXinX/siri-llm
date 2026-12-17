@@ -10,7 +10,7 @@ import { openPanel } from "./panel-harness.mjs";
 import { stubHttp } from "./helpers.mjs";
 
 const messages = [{ role: "user", parts: [{ type: "text", text: "最新消息" }] }];
-const config = (Provider, args = {}) => resolveConfig({ Provider, GrokKey: "g", OpenAIKey: "o", ClaudeKey: "c", GeminiKey: "m", DeepSeekKey: "d", WebSearch: "1", ...args });
+const config = (Provider, args = {}) => resolveConfig({ Provider, GrokKey: "g", OpenAIKey: "o", ClaudeKey: "c", GeminiKey: "m", DeepSeekKey: "d", ...args });
 const request = cfg => {
 	const req = buildRequest(cfg, "系统", messages, { tools: [IMAGE_TOOL], search: cfg.search });
 	return { ...req, body: JSON.parse(req.body) };
@@ -121,15 +121,16 @@ test("中转返回 SSE 时从完整事件读取来源和画图参数，正文只
 	assert.equal(reply.toolCalls[0].arguments.prompt, "ink");
 });
 
-test("模型页联网开关默认关闭，保存与 X 搜索开关独立生效", async () => {
+test("模型页默认按需联网，关闭时保留独立的 X 搜索偏好", async () => {
 	const panel = await openPanel({ args: { GrokKey: "g" } });
 	panel.go("模型");
-	assert.equal(panel.switchOf("联网搜索").getAttribute("aria-checked"), "false");
-	panel.switchOf("联网搜索").click();
+	assert.equal(panel.switchOf("联网搜索").getAttribute("aria-checked"), "true");
 	panel.switchOf("搜索 X").click();
+	panel.switchOf("联网搜索").click();
 	panel.button("保存").click();
 	await panel.settle();
-	assert.deepEqual(readSettings(), { WebSearch: "1", XSearch: "1" });
+	assert.deepEqual(readSettings(), { WebSearch: "0", XSearch: "1" });
+	assert.equal(panel.switchOf("联网搜索").getAttribute("aria-checked"), "false");
 });
 
 test("绘图请求提前超时时标明所处阶段、代理和请求时限，避免重复计费", async t => {

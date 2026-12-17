@@ -25,7 +25,7 @@ const message = content => ({ type: "message", content });
 function setup(settings = {}) {
 	const qx = createQuantumultX();
 	const requests = [];
-	qx.store.set("SiriLLMSettings", JSON.stringify({ Provider: "relay", RelayURL: "https://example.org/v1", RelayModel: "gpt-4o", RelayKey: "demo", SiriActions: "1", WebSearch: "1", ...settings }));
+	qx.store.set("SiriLLMSettings", JSON.stringify({ Provider: "relay", RelayURL: "https://example.org/v1", RelayModel: "gpt-4o", RelayKey: "demo", ...settings }));
 	async function send(body, response, session = "", agent = AGENTS.chat) {
 		const url = "https://prod-yabuli.qianwen.com/v1/sessions/" + (session ? session + "/" : "") + "responses";
 		const $request = { method: "POST", url, headers: { "User-Agent": agent }, body: JSON.stringify(body) };
@@ -43,16 +43,17 @@ function setup(settings = {}) {
 	return { send, requests };
 }
 
-test("模型页保存系统操作开关，默认关闭", async () => {
+test("系统操作默认开启，模型页可保存关闭状态", async () => {
 	const panel = await openPanel({ app: "Quantumult X", args: { GrokKey: "g" } });
 	panel.go("模型");
 	const toggle = () => panel.switchOf("Siri 系统操作");
-	assert.equal(toggle().getAttribute("aria-checked"), "false");
-	toggle().click();
 	assert.equal(toggle().getAttribute("aria-checked"), "true");
+	toggle().click();
+	assert.equal(toggle().getAttribute("aria-checked"), "false");
 	panel.button("保存").click();
 	await panel.settle();
-	assert.equal(readSettings().SiriActions, "1");
+	assert.equal(readSettings().SiriActions, "0");
+	assert.equal(toggle().getAttribute("aria-checked"), "false");
 });
 
 test("搜索后追问生成真实设备格式的日历调用，匹配回执后确认，保留绘图工具", async () => {

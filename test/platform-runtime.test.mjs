@@ -233,7 +233,7 @@ test("Stash：值里有引号、换行、& = 和 ${args.x} 字样也原样收到
 	const stash = createStash();
 	const system = '回答要"简短"\n不要用 & = % + 这些字符\\，也别展开 ${args.RelayKey}';
 	await run(stash, "SiriLLM.request.js", { body: ask, argument: stashArgument({ ...relaySettings(up), SystemPrompt: system }) });
-	assert.ok(up.requests[0].body.messages[0].content.startsWith(`${system}\n`), "系统提示词原样放在最前面（后面会附上当前时间）");
+	assert.ok(up.requests[0].body.instructions.startsWith(`${system}\n`), "系统提示词原样放在最前面（后面会附上当前时间）");
 });
 
 test("Stash：首页磁贴和设置面板也读覆写参数，面板里没存过的项显示覆写参数里的值", async () => {

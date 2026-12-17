@@ -18,6 +18,7 @@ const ask = (text = "你好") => siriBody([{ type: "text", text }]);
 const customArgs = (up, fields = {}, extra = {}) => ({
 	Provider: `custom:${ID}`,
 	CustomIds: ID,
+	WebSearch: "0",
 	Custom_ab12cd_Name: "我的中转",
 	Custom_ab12cd_URL: up.url,
 	Custom_ab12cd_Model: "m-1",

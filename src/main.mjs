@@ -1,7 +1,7 @@
 import { ACTION_PROMPT, actionFor, calendarOptions, clarifyCalendar, continuePreview, hasDeviceAssistant, prepareAction, screenPrompt, screenTool } from "./actions.mjs";
 import { secondsLeft } from "./budget.mjs";
 import { BLANK_REFINEMENTS, composeSystem, splitCompose } from "./compose.mjs";
-import { resolveConfig } from "./config.mjs";
+import { resolveConfig, TOOL_DEFAULTS } from "./config.mjs";
 import { FEATURE_NAMES, identifyFeature, isEnabled } from "./features.mjs";
 import { headerOf } from "./headers.mjs";
 import { IMAGE_TOOL, generateImage, publishImage } from "./image.mjs";
@@ -261,10 +261,11 @@ export async function run() {
 		}
 
 		const { mode, contentKey, feature } = request;
+		const actionsEnabled = (args.SiriActions ?? TOOL_DEFAULTS.SiriActions) === "1";
 		if (request.outputs) {
 			const id = sessionIdOf(globalThis.$request?.url);
 			const result = finishAction(id, request.choiceId, request.outputs);
-			if (!result && (!isEnabled(args, feature) || args.SiriActions !== "1")) return finish({});
+			if (!result && (!isEnabled(args, feature) || !actionsEnabled)) return finish({});
 			const text = result?.text ?? "没有匹配的系统操作回执，请检查设备上的记录。";
 			const cfg = resolveConfig(args);
 			recordRequest({ ok: !!result?.ok, kind: "action", feature, provider: cfg.provider, model: cfg.model, label: cfg.label, ms: result?.ms ?? 0, chars: text.length, error: result?.ok ? undefined : text });
@@ -278,7 +279,7 @@ export async function run() {
 		}
 		const { session, messages } = openSession(globalThis.$request?.url, request.messages);
 		const cfg = resolveConfig(args);
-		if (mode === "chat" && args.SiriActions === "1") request.action = actionFor(request.available, messages, request.choiceId);
+		if (mode === "chat" && actionsEnabled) request.action = actionFor(request.available, messages, request.choiceId);
 		const started = Date.now();
 		const handler = mode === "compose" ? compose : feature === "vision" && !request.action ? see : converse;
 		const previous = messages.at(-2)?.draft;

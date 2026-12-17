@@ -18,9 +18,9 @@ Surge、Loon、Quantumult X、Stash 通用：把 Siri 的通用问答和画图�
 写作工具的「撰写」和视觉智能也一并接管，每一项都能单独开关，关掉的原样交给千问。
 支持 Grok、Claude、GPT、Gemini、DeepSeek，以及 OpenAI 兼容和 Claude 格式的中转，还能添加自己的服务商。
 
-在设置面板的「模型」页打开[联网搜索](docs/USAGE.md#联网搜索)，Siri 对话可按需查阅网页。支持同时配置绘图。
+[联网搜索](docs/USAGE.md#联网搜索)默认开启。模型按需搜索，服务商可能另行收费。仅支持 Chat Completions 的中转需在「模型」页关闭联网搜索。
 
-[系统操作](docs/USAGE.md#siri-系统操作)默认关闭。开启后，可让Siri创建日程、提醒事项和备忘录，也可以识别海报后选择场次。
+[系统操作](docs/USAGE.md#siri-系统操作)默认开启。可让Siri创建日程、提醒事项和备忘录，也可以识别海报后选择场次。
 
 ## 打开方法
 
