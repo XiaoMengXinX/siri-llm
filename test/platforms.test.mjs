@@ -108,7 +108,7 @@ test("Loon [Script]：旧语法 http-request <正则> script-path=…，参数�
 		const hook = surgeHook(name);
 		assert.equal(match[1], PATTERNS[name]);
 		assert.doesNotThrow(() => new RegExp(match[1]));
-		assert.equal(match[2], `${BASE}/SiriLLM.${name}.js`);
+		assert.equal(match[2], `${BASE}/SiriLLM.${name}.js?v=1.2.3`);
 		assert.equal(Boolean(match[3]), hook.body, `${name} 读请求体`);
 		assert.equal(Boolean(match[4]), hook.binary, `${name} 二进制`);
 		assert.equal(Number(match[5]), hook.timeout, `${name} 超时`);
@@ -130,7 +130,7 @@ test("Quantumult X：远程重写文件，只有规则和 hostname 行，没有�
 		const name = HOOKS[index];
 		assert.equal(match[1], PATTERNS[name]);
 		assert.equal(match[2], surgeHook(name).body ? "script-analyze-echo-response" : "script-echo-response", `${name}`);
-		assert.equal(match[3], `${BASE}/SiriLLM.${name}.js`);
+		assert.equal(match[3], `${BASE}/SiriLLM.${name}.js?v=1.2.3`);
 	}
 	assert.deepEqual(all.filter(line => line.startsWith("hostname = ")), [`hostname = ${HOSTS.join(", ")}`]);
 });
@@ -196,7 +196,7 @@ test("Stash http：mitm 主机和 Surge 一致；script 每项的键和顺序同
 test("Stash：script-providers 里有每个脚本和磁贴用到的名字，地址是脚本文件；磁贴的写法对照官方文档，点一下打开设置面板", () => {
 	const all = lines(files.Stash);
 	const providers = block(files.Stash, "script-providers");
-	const expected = [...HOOKS, "panel"].flatMap(name => [`  SiriLLM.${name}:`, `    url: ${BASE}/SiriLLM.${name}.js`, "    interval: 86400"]);
+	const expected = [...HOOKS, "panel"].flatMap(name => [`  SiriLLM.${name}:`, `    url: ${BASE}/SiriLLM.${name}.js?v=1.2.3`, "    interval: 86400"]);
 	assert.deepEqual(providers, expected);
 	const declared = new Set(providers.filter(line => /^ {2}\S/.test(line)).map(line => line.trim().slice(0, -1)));
 	for (const item of stashScripts()) assert.ok(declared.has(item.name), `${item.name} 要在 script-providers 里`);
@@ -236,22 +236,22 @@ test("四个文件里的主机名一样、拦截地址都是 constants 里的那
 });
 
 test("脚本路径：不给网址前缀就是文件名；前缀末尾有斜杠也不会出现双斜杠", () => {
-	const local = { loon: renderLoon({ date: "d" }), quanx: renderQuanX({}), stash: renderStash({ version: "1", date: "d" }) };
+	const local = { loon: renderLoon({ version: "1", date: "d" }), quanx: renderQuanX({ version: "1" }), stash: renderStash({ version: "1", date: "d" }) };
 	for (const name of HOOKS) {
 		assert.ok(local.loon.includes(`script-path=SiriLLM.${name}.js,`), `Loon ${name}`);
 		assert.ok(local.quanx.includes(` SiriLLM.${name}.js\n`), `QX ${name}`);
 		assert.ok(local.stash.includes(`    url: SiriLLM.${name}.js\n`), `Stash ${name}`);
 	}
-	const slash = { loon: renderLoon({ date: "d", scriptBase: `${BASE}/` }), quanx: renderQuanX({ scriptBase: `${BASE}/` }), stash: renderStash({ version: "1", date: "d", scriptBase: `${BASE}/` }) };
+	const slash = { loon: renderLoon({ version: "1", date: "d", scriptBase: `${BASE}/` }), quanx: renderQuanX({ version: "1", scriptBase: `${BASE}/` }), stash: renderStash({ version: "1", date: "d", scriptBase: `${BASE}/` }) };
 	for (const [app, text] of Object.entries(slash)) {
-		assert.ok(text.includes(`${BASE}/SiriLLM.request.js`), app);
+		assert.ok(text.includes(`${BASE}/SiriLLM.request.js?v=1`), app);
 		assert.ok(!/[^:]\/\/SiriLLM/.test(text) && !text.includes("dist//"), `${app} 不能有双斜杠`);
 	}
 });
 
 test("图标：给了脚本前缀就写本仓库图标地址，没给就不写；Quantumult X 没有图标字段", () => {
 	const expected = { Surge: `#!icon = ${ICON}`, Loon: `#!icon=${ICON}`, Stash: `icon: '${ICON}'` };
-	const render = scriptBase => ({ Surge: renderModule({ version: "1", date: "d", scriptBase }), Loon: renderLoon({ date: "d", scriptBase }), Stash: renderStash({ version: "1", date: "d", scriptBase }) });
+	const render = scriptBase => ({ Surge: renderModule({ version: "1", date: "d", scriptBase }), Loon: renderLoon({ version: "1", date: "d", scriptBase }), Stash: renderStash({ version: "1", date: "d", scriptBase }) });
 	for (const scriptBase of [BASE, `${BASE}/`]) {
 		for (const [app, text] of Object.entries(render(scriptBase))) assert.ok(lines(text).includes(expected[app]), `${app} 前缀 ${scriptBase}`);
 	}
