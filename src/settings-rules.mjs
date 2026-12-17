@@ -1,3 +1,4 @@
+import { ACTION_PROMPTS, ACTION_TEMPLATES, renderTemplate } from "./action-settings.mjs";
 import { IMAGE_PROVIDERS, TIMEOUT, normalizeRelayURL } from "./config.mjs";
 import { FORMATS, MAX_CUSTOM, TOKEN_FIELDS, VISION_MODES, isCustomId, parseBody, parseCustomName, parseHeaders, parseProviderId } from "./custom.mjs";
 import { FEATURES } from "./features.mjs";
@@ -81,6 +82,14 @@ const toggle = raw => {
 	return OFF.includes(text) ? ok("0") : fail("开关只能填 1（打开）或 0（关闭）。");
 };
 
+const prompt = label => raw => {
+	const value = raw
+		.replace(/\r\n?/g, "\n")
+		.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "")
+		.trim();
+	return value.length > LIMIT.prompt ? fail(`${label}太长了，最多 ${LIMIT.prompt} 个字。`) : ok(value);
+};
+
 const RULES = {
 	SiriActions: toggle,
 	WebSearch: toggle,
@@ -119,13 +128,9 @@ const RULES = {
 		return unique.length > MAX_CUSTOM ? fail(`最多添加 ${MAX_CUSTOM} 个自定义服务商。`) : ok(unique.join(","));
 	},
 	ImageModel: model("绘图的模型名称"),
-	SystemPrompt: raw => {
-		const value = raw
-			.replace(/\r\n?/g, "\n")
-			.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "")
-			.trim();
-		return value.length > LIMIT.prompt ? fail(`系统提示词太长了，最多 ${LIMIT.prompt} 个字。`) : ok(value);
-	},
+	SystemPrompt: prompt("系统提示词"),
+	ComposePrompt: prompt("创作提示词"),
+	VisionPrompt: prompt("视觉智能提示词"),
 	MaxTokens: integer("回答长度上限", 1, 1_000_000),
 	Timeout: integer("最多等待的秒数", TIMEOUT.min, TIMEOUT.max),
 	Policy: raw => singleLine(raw, "请求策略", LIMIT.line),
@@ -135,16 +140,13 @@ const RULES = {
 		return !level || LOG_LEVELS.includes(level) ? ok(level) : fail(`日志等级只能选：${LOG_LEVELS.join("、")}。`);
 	},
 };
-// 创作提示词和系统提示词一样：保留换行和引号，限制长度；说明里的名字换成自己的
-RULES.ComposePrompt = raw => {
-	const out = RULES.SystemPrompt(raw);
-	return out.error ? fail(out.error.replace("系统提示词", "创作提示词")) : out;
-};
-// 视觉智能提示词也一样
-RULES.VisionPrompt = raw => {
-	const out = RULES.SystemPrompt(raw);
-	return out.error ? fail(out.error.replace("系统提示词", "视觉智能提示词")) : out;
-};
+for (const [name, def] of Object.entries(ACTION_PROMPTS)) RULES[name] = prompt(def.title);
+for (const [name, def] of Object.entries(ACTION_TEMPLATES)) {
+	RULES[name] = raw => {
+		const { error } = renderTemplate(def, raw);
+		return error ? fail(def.title + "：" + error) : ok(raw.trim());
+	};
+}
 // 接管项的开关
 for (const { arg } of FEATURES) RULES[arg] = toggle;
 // 每家服务商的密钥和模型名称

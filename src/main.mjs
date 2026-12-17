@@ -1,4 +1,4 @@
-import { ACTION_PROMPT, actionFor, calendarOptions, clarifyCalendar, continuePreview, hasDeviceAssistant, prepareAction, screenPrompt, screenTool } from "./actions.mjs";
+import { actionFor, actionPrompt, calendarOptions, clarifyCalendar, continuePreview, deviceCommand, hasDeviceAssistant, prepareAction, screenTool } from "./actions.mjs";
 import { secondsLeft } from "./budget.mjs";
 import { BLANK_REFINEMENTS, composeSystem, splitCompose } from "./compose.mjs";
 import { resolveConfig, TOOL_DEFAULTS } from "./config.mjs";
@@ -152,9 +152,10 @@ async function see(cfg, messages, started) {
  * @param {object[]} messages 内部消息
  * @param {number} started 开始时间（毫秒），用来算还剩多少时间
  * @param {object|null} action 当前请求允许的系统操作
- * @returns {Promise<{ok:boolean,kind:"text"|"image"|"action",text:string,error?:string,image?:object,command?:object}>} 本次结果；失败时 text 是给用户看的说明
+ * @param {object} args 当前设置
+ * @returns {Promise<{ok:boolean,kind:"text"|"image"|"action",text:string,error?:string,image?:object,template?:string,fields?:object,contentReference?:string}>} 本次结果；失败时 text 是给用户看的说明
  */
-async function converse(cfg, messages, started, action) {
+async function converse(cfg, messages, started, action, args) {
 	const withImage = messages.at(-1).parts.some(p => p.type === "image");
 	if (action?.screen && !withImage) {
 		const text = "Siri 没有传来屏幕图片，日程尚未保存。请打开活动页面，重新唤起 Siri 识别屏幕。";
@@ -164,18 +165,15 @@ async function converse(cfg, messages, started, action) {
 	const unavailable = "Siri 本轮未开放系统操作，未保存。可以先查询详情，再直接向 Siri 追问。";
 	if (action?.unavailable && !withImage) return { ok: false, kind: "text", text: unavailable, error: unavailable };
 	const extracting = action?.clarifying || action?.preview || (withImage && action?.tool?.name === "create_calendar_event");
+	if (action) cfg = { ...cfg, system: actionPrompt(action, args, extracting, cfg.system) };
 	if (extracting) cfg = screenConfig(cfg);
 	const tools = cfg.image?.ok && !action ? [IMAGE_TOOL] : [];
 	if (action?.tool) tools.push(extracting ? screenTool(action.tool) : action.tool);
 	if (extracting) {
-		cfg = { ...cfg, system: screenPrompt(action.tool.name) };
 		let start = messages.length - 1;
 		while (start >= 2 && messages[start - 1].calendarQuestionId && !messages[start].parts.some(p => p.type === "image")) start -= 2;
 		if (!cfg.vision || !messages[start].parts.some(p => p.type === "image")) return failure(cfg, "原图已不可用，请重新识别屏幕。");
 		messages = messages.slice(start);
-	} else if (action) {
-		const prompt = action.unavailable ? "只提取图片中待保存的信息，保留准确日期和时间。请勿声称已保存。" : ACTION_PROMPT;
-		cfg = { ...cfg, system: cfg.system + "\n" + prompt };
 	}
 	const left = () => secondsLeft(started, cfg.timeout);
 	const input = cfg.vision ? messages : stripImages(messages);
@@ -284,10 +282,12 @@ export async function run() {
 		const handler = mode === "compose" ? compose : feature === "vision" && !request.action ? see : converse;
 		const previous = messages.at(-2)?.draft;
 		const continued = request.action?.local ?? continuePreview(request.action, previous, request.choiceId);
-		const outcome = continued ?? (cfg.ok ? await handler(cfg, messages, started, request.action) : { ok: false, kind: "text", text: lines("还没配置好", `原因：${cfg.error}`, `处理：${FIX_HINT}`), error: cfg.error });
+		const outcome = continued ?? (cfg.ok ? await handler(cfg, messages, started, request.action, args) : { ok: false, kind: "text", text: lines("还没配置好", `原因：${cfg.error}`, `处理：${FIX_HINT}`), error: cfg.error });
 		const continueUrl = cfg.site || FALLBACK_SITE;
 		if (outcome.kind === "action") {
-			const { body, id, choiceId } = buildDeviceCall({ command: outcome.command, session, continueUrl });
+			const { command, error } = deviceCommand(outcome, args);
+			if (error) return respond(buildSiriBody({ text: error + "未提交给 Siri。", session, continueUrl, contentKey, summary: "系统操作" }));
+			const { body, id, choiceId } = buildDeviceCall({ command, session, continueUrl });
 			if (rememberConversation(session.id, messages, Date.now(), { id, choiceId, started, confirmation: outcome.text })) {
 				log.info("已交给 Siri，等待系统操作回执");
 				return respond(body);

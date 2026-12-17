@@ -145,3 +145,13 @@ test("视觉智能提示词：和系统提示词一样（保留引号、换行�
 	assert.match(check("VisionPrompt", "x".repeat(8001)).error, /视觉智能提示词太长了，最多 8000/);
 	assert.ok(!check("VisionPrompt", "x".repeat(8001)).error.includes("系统提示词"));
 });
+
+test("Siri指令检查变量、可选段、引用和单行格式，允许清空", () => {
+	for (const raw of ["{日期}[reference]", "{时间}", "{时间}[reference][reference]", "{时间}[在{地点}[reference]", "{时间}[[在{地点}]][reference]", "{时间}\n[reference]"]) {
+		assert.ok(check("CalendarTemplate", raw).error, raw);
+	}
+	assert.ok(check("ReminderTemplate", "提醒我[reference]").error);
+	assert.ok(check("NoteTemplate", "{时间}记下[reference]").error);
+	assert.deepEqual(check("CalendarTemplate", "  "), { value: "" });
+	assert.deepEqual(check("ReminderTemplate", " [{时间}再]提醒我[reference] "), { value: "[{时间}再]提醒我[reference]" });
+});

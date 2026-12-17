@@ -1,3 +1,4 @@
+import { ACTION_PROMPTS, ACTION_TEMPLATES } from "./action-settings.mjs";
 import { DEFAULT_ACCOUNT_TEXT, TOOL_DEFAULTS } from "./config.mjs";
 import { DEFAULT_PROVIDER, PROVIDERS } from "./providers.mjs";
 
@@ -47,6 +48,9 @@ export const ARGUMENTS = [
 	{ name: "SystemPrompt", value: "", desc: ["[通用] 系统提示词", "留空用内置的。", "里面不要出现英文双引号。"] },
 	{ name: "ComposePrompt", value: "", desc: ["[创作] 系统提示词", "写作工具里的「撰写」用。留空用内置的。", "里面不要出现英文双引号。", "输出格式的要求（正文加三条修改建议）会自动附在后面，不用写。"] },
 	{ name: "VisionPrompt", value: "", desc: ["[视觉智能] 系统提示词", "相机识图用。留空用内置的。", "里面不要出现英文双引号。"] },
+	...Object.entries({ ...ACTION_PROMPTS, ...ACTION_TEMPLATES }).map(([name, { title }]) => ({
+		name, value: "", desc: ["[系统操作] " + title, "留空使用内置内容。可在设置面板的「提示词」页查看和编辑。"],
+	})),
 	{ name: "MaxTokens", value: "", desc: ["[通用] 回答最多多少 token", "留空由服务商决定（Claude 默认 16000）。"] },
 	{ name: "Timeout", value: "60", desc: ["[通用] 最多等多少秒", "要等模型写完才会显示，画图更慢。", "范围 10 到 110，默认 60。"] },
 	{ name: "Policy", value: "", desc: ["[通用] 请求模型时走哪个策略", "留空按你的规则自动选。", "连不上时，填你的代理策略组名称。"] },

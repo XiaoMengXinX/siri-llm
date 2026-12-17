@@ -1,3 +1,4 @@
+import { ACTION_PROMPTS, ACTION_TEMPLATES } from "./action-settings.mjs";
 import { describeAccount } from "./account.mjs";
 import { ARGUMENTS } from "./arguments.mjs";
 import { cachedBalance, getBalance, supportsBalance } from "./balance.mjs";
@@ -136,6 +137,8 @@ export function buildView() {
 		secrets,
 		saved: Object.keys(readSettings()),
 		providers: describeProviders(),
+		actionPrompts: ACTION_PROMPTS,
+		actionTemplates: ACTION_TEMPLATES,
 		builtin: { plain: defaultSystemPrompt(false), draw: defaultSystemPrompt(true), compose: DEFAULT_COMPOSE_PROMPT, vision: DEFAULT_VISION_PROMPT },
 		limits: { timeout: TIMEOUT, custom: MAX_CUSTOM },
 		defaults: { userAgent: USER_AGENT },

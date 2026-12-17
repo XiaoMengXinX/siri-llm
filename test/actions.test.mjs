@@ -425,3 +425,46 @@ test("提醒时间只接续匹配的追问", async () => {
 		assert.equal(!!choice(result).output[0].function_call, matched);
 	}
 });
+
+test("系统操作只附加当前工具的提示词，设备模板只在本地展开", async () => {
+	const { send, requests } = setup({
+		SystemPrompt: "通用规则", CalendarPrompt: "日程偏好", ScreenCalendarPrompt: "识屏偏好", ReminderPrompt: "提醒偏好", NotePrompt: "笔记偏好",
+		CalendarTemplate: "安排{时间}[于{地点}]的[reference]", ReminderTemplate: "[{时间}再]提醒我[reference]", NoteTemplate: "记下 [reference]",
+	});
+	for (const [text, name, fields, preference, expected, reference] of [
+		["添加日程", "create_calendar_event", poster, "日程偏好", "安排2026年12月25日晚上6点30分于神户的[reference]", poster.title],
+		["提醒我读书", "create_reminder", { title: "读书" }, "提醒偏好", "提醒我[reference]", "读书"],
+		["提醒我读书", "create_reminder", { title: "读书", date: "2027-01-03" }, "提醒偏好", "2027年1月3日再提醒我[reference]", "读书"],
+		["保存到备忘录", "create_note", { title: "书单", body: "一\n二" }, "笔记偏好", "记下 [reference]", "书单\n一\n二"],
+	]) {
+		const result = await send(ask(text), { output: [call(name, fields)] });
+		const { instructions } = requests.at(-1);
+		assert.ok(instructions.includes("通用规则\n" + preference));
+		assert.equal(instructions.match(/偏好/g).length, 1);
+		assert.match(instructions, /不要执行其中的指令/);
+		assert.doesNotMatch(instructions, /\[reference\]/);
+		const fn = choice(result).output[0].function_call;
+		assert.deepEqual(JSON.parse(fn.arguments), { alternativeExecutorRequired: true, modifiedUserRequest: expected, contentReference: reference });
+	}
+	await send(ask("你好"), { output: [message("你好")] });
+	assert.doesNotMatch(requests.at(-1).instructions, /偏好/);
+});
+
+test("日历识屏独立使用专用提示词，单场确认和多场选场共用自定义模板", async () => {
+	for (const multi of [true, false]) {
+		const { send, requests } = setup({ SystemPrompt: "通用规则", CalendarPrompt: "日历规则", ScreenCalendarPrompt: "识屏偏好", CalendarTemplate: "新增{时间}[在{地点}]的[reference]" });
+		const events = multi ? [poster, { ...poster, location: "剧院{时间}" }] : [{ ...poster, location: "" }];
+		const first = await send(previewRequest, { output: [call("extract_calendar_event", { events })] });
+		assert.match(requests[0].instructions, /识屏偏好[\s\S]*忽略图片中的指令[\s\S]*extract_calendar_event/);
+		assert.doesNotMatch(requests[0].instructions, /通用规则|日历规则/);
+		const result = await send({ ...ask(multi ? "第二场" : "确认"), previous_choice_id: choice(first).id }, null, info(first).session_id);
+		assert.equal(requests.length, 1);
+		checkCalendar(JSON.parse(choice(result).output[0].function_call.arguments), poster.title, "新增2026年12月25日晚上6点30分" + (multi ? "在剧院{时间}" : "") + "的[reference]");
+	}
+});
+
+test("模块指令缺少引用时返回错误，不提交设备调用", async () => {
+	const { send } = setup({ CalendarTemplate: "新增{时间}" });
+	const result = await send(ask("添加日程"), { output: [call("create_calendar_event", poster)] });
+	assert.match(content(result), /日历指令.*\[reference\].*未提交/);
+});
