@@ -16,6 +16,8 @@ SCRIPT_BASE=https://raw.githubusercontent.com/XiaoMengXinX/siri-llm/main/dist np
 ## Siri系统操作
 
 - `main.mjs`分派请求，`actions.mjs`处理意图、识屏、选场和指令，`siri.mjs`生成SSE，`session.mjs`管理预览和回执。
-- 只有用户开启SiriActions、明确提出操作且当轮声明`use_device_assistant`时才可提交。单场预览和多场列表按session与choice匹配。首轮识屏常缺少设备工具，追问时以本轮声明为准。
-- 日历指令用中文，时间和可选场馆在前，`[reference]`在末尾，`contentReference`仅传标题。实机上长标题可能丢字，位置后置可能混入标题。匹配session、choice、调用ID的`done`只表示Siri接收。核对保存字段需要查看系统日历。
+- `WebSearch`和`SiriActions`默认开启，默认值见`src/config.mjs`的`TOOL_DEFAULTS`。面板保存值优先于模块参数。
+- 仅在`SiriActions`开启、用户明确提出操作且当轮声明`use_device_assistant`时提交。单场预览和多场列表按session与choice匹配。首轮识屏常缺少设备工具，追问时以本轮声明为准。
+- 四类模型提示词和三种执行模板在`action-settings.mjs`定义。`renderTemplate`由运行时、设置校验和浏览器预览共用，内嵌到页面后也要能独立运行。直接创建、确认和选场在提交时统一调用`deviceCommand`。
+- 内置日历指令用中文，时间和可选场馆在前，`[reference]`在末尾，`contentReference`仅传标题。实机上长标题可能丢字，位置后置可能混入标题。匹配session、choice、调用ID的`done`只表示Siri接收。核对保存字段需要查看系统日历。
 - Quantumult X 1.9.1 build976实测单次请求约12秒可能超时，脚本仍可继续运行。排查时分别记录请求耗时和脚本耗时。
