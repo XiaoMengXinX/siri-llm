@@ -4,7 +4,7 @@ export function glass() {
 
 	const KEY = "siri-llm-look";
 	const BASE = { theme: "glass" };
-	const THEME_COLOR = { glass: ["#eef2f6", "#0f131a"], minimal: ["#f2f2f7", "#000000"] };
+	const THEME_COLOR = { glass: ["#f7f8fa", "#101113"], minimal: ["#f2f2f7", "#000000"] };
 
 	const defaults = () => ({ ...BASE });
 	const pick = raw => {

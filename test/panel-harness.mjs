@@ -133,10 +133,10 @@ export async function openPanel({ args = {}, app: tool, seed, runner, transport,
 			return found.querySelector(".value").textContent;
 		},
 		hasHeroRow: label => panel.hero().findAll(element => element.hasClass("row") && element.querySelector(".label")?.textContent === label).length > 0,
-		/** 概览页「数据」里的四块：名称 → { value, note, meter } */
+		/** 概览页「请求统计」里的指标：名称 → { value, note, meter } */
 		tiles() {
 			const found = {};
-			for (const tile of panel.section("数据").findAll(element => element.hasClass("tile"))) {
+			for (const tile of panel.section("请求统计").findAll(element => element.hasClass("tile"))) {
 				found[pick(tile, ".k")] = { value: pick(tile, ".v"), note: pick(tile, ".s"), meter: tile.querySelector("svg") };
 			}
 			return found;

@@ -11,12 +11,13 @@
  * 数据流：打开页面 → api("state") 取回当前设置 → 用户的修改先存进 draft（草稿）→
  * 「测试」「选择模型」把草稿一起交给 Surge 试用 → 点「保存」才真正写入。
  *
+ * @param {Function} renderTemplate 预览和提交共用的指令渲染函数
  * @param {{token:string,app?:string}} boot 页面启动时由服务端传入的信息（访问令牌；运行在哪个代理工具里，没传就当 Surge）
  */
-export function client(boot) {
+export function client(boot, renderTemplate) {
 	"use strict";
 
-	const SEP = " · ";
+	const SEP = " / ";
 	const SVG_NS = "http://www.w3.org/2000/svg";
 	const app = document.getElementById("app");
 	const layer = document.getElementById("layer");
@@ -76,10 +77,10 @@ export function client(boot) {
 		text: [["path", { d: "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" }], ["polyline", { points: "14 2 14 8 20 8" }], ["path", { d: "M16 13H8M16 17H8M10 9H8" }]],
 		toggle: [["rect", { x: 1, y: 5, width: 22, height: 14, rx: 7 }], ["circle", { cx: 16, cy: 12, r: 3 }]],
 		sliders: [["path", { d: "M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6" }]],
-		message: [["path", { "fill-rule": "evenodd", fill: "currentColor", stroke: "none", d: "M12 3.8c4.97 0 9 3.36 9 7.5 0 4.14-4.03 7.5-9 7.5-1.26 0-2.46-.22-3.55-.61L3.4 20.2l1.68-4.73A6.83 6.83 0 0 1 3 11.3c0-4.14 4.03-7.5 9-7.5Zm-3.4 6.35a1.15 1.15 0 1 0 0 2.3 1.15 1.15 0 0 0 0-2.3Zm3.4 0a1.15 1.15 0 1 0 0 2.3 1.15 1.15 0 0 0 0-2.3Zm3.4 0a1.15 1.15 0 1 0 0 2.3 1.15 1.15 0 0 0 0-2.3Z" }]],
-		pen: [["path", { fill: "currentColor", stroke: "none", d: "M16.6 3.6l3.8 3.8-1.5 1.5-3.8-3.8 1.5-1.5ZM14.1 6.1l3.8 3.8-8.1 8.1-5.2 1.2 1.2-5.2 8.3-7.9ZM11.5 18.7h8a.95.95 0 0 1 0 1.9h-8a.95.95 0 0 1 0-1.9Z" }]],
-		eye: [["path", { "fill-rule": "evenodd", fill: "currentColor", stroke: "none", d: "M2 12C5.5 5.5 18.5 5.5 22 12 18.5 18.5 5.5 18.5 2 12Zm10-3.9a3.9 3.9 0 1 0 0 7.8 3.9 3.9 0 0 0 0-7.8Zm0 1.8a2.1 2.1 0 1 1 0 4.2 2.1 2.1 0 0 1 0-4.2Z" }]],
-		user: [["circle", { cx: 12, cy: 7.8, r: 4, fill: "currentColor", stroke: "none" }], ["path", { fill: "currentColor", stroke: "none", d: "M12 13.4c4.4 0 7.8 1.8 7.8 5.2 0 .9-.7 1.6-1.6 1.6H5.8c-.9 0-1.6-.7-1.6-1.6 0-3.4 3.4-5.2 7.8-5.2Z" }]],
+		message: [["path", { d: "M5 18a3 3 0 0 1-2-3V6a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-8l-5 3z" }]],
+		pen: [["path", { d: "m4 15 12-12a2 2 0 0 1 3 0l2 2a2 2 0 0 1 0 3L9 20l-6 1zM14 5l5 5" }]],
+		eye: [["path", { d: "M2 12Q12-3 22 12Q12 27 2 12Z" }], ["circle", { cx: 12, cy: 12, r: 3 }]],
+		user: [["circle", { cx: 12, cy: 7, r: 4 }], ["path", { d: "M4 21v-2a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v2" }]],
 		model_gemini: [["path", { fill: "currentColor", stroke: "none", d: "M12 .9C12 8.7 8.7 12 .9 12 8.7 12 12 15.3 12 23.1 12 15.3 15.3 12 23.1 12 15.3 12 12 8.7 12 .9Z" }]],
 		model_openai: [["path", { "stroke-width": 1.92, d: "M9.15 13.65L9.15 6.81A4.28 4.28 0 0 1 17.53 5.63M9.15 10.35L15.07 6.94A4.28 4.28 0 0 1 20.28 13.61M12 8.71L17.92 12.13A4.28 4.28 0 0 1 14.75 19.98M14.85 10.35L14.85 17.19A4.28 4.28 0 0 1 6.47 18.37M14.85 13.65L8.93 17.06A4.28 4.28 0 0 1 3.72 10.39M12 15.29L6.08 11.87A4.28 4.28 0 0 1 9.25 4.02" }]],
 		model_claude: [["circle", { cx: 12, cy: 12, r: 2.55, fill: "currentColor", stroke: "none" }], ["path", { "stroke-width": 2.05, d: "M12 10.3L12 1.3M12.82 10.51L16.22 4.39M13.44 11.1L20.9 6.44M13.7 11.91L20.49 11.56M13.53 12.75L21.53 16.65M12.93 13.43L16.79 19.38M12.06 13.7L12.37 22.69M11.2 13.5L7.96 19.59M10.57 12.93L3.19 17.72M10.3 12.06L3.31 12.3M10.5 11.2L2.82 7.12M11.12 10.54L7.57 4.63" }]],
@@ -88,7 +89,7 @@ export function client(boot) {
 		model_generic: [["polyline", { points: "4.2 6.8 10.6 12 4.2 17.2", "stroke-width": 2.6 }], ["line", { x1: 12.6, y1: 17.2, x2: 20, y2: 17.2, "stroke-width": 2.6 }]],
 		alert: [["path", { d: "M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" }], ["path", { d: "M12 9v4M12 17h.01" }]],
 		chevron: [["polyline", { points: "9 18 15 12 9 6" }]],
-		bolt: [["polygon", { points: "13 2 3 14 12 14 11 22 21 10 12 10 13 2" }]],
+		wave: [["path", { d: "M3 10v4M7.5 6v12M12 2v20M16.5 7v10M21 10v4", "stroke-width": 2.6 }]],
 	};
 
 	/** 画一个图标。size 是边长（像素） */
@@ -176,19 +177,6 @@ export function client(boot) {
 	const staticRow = (title, value, tone) => row(label(title), h("span", { class: "value " + (tone || "") }, value));
 	const wait = text => h("div", { class: "row wait" }, h("span", { class: "spin" }), text);
 	const badge = (text, tone) => h("span", { class: "badge " + (tone || "") }, text);
-	const readAttr = (selector, attr) => document.querySelector?.(selector)?.getAttribute(attr) || "";
-	const brandIcons = (() => {
-		const light = readAttr('link[rel="icon"][media*="light"]', "href") || readAttr('link[rel="icon"]', "href");
-		const dark = readAttr('link[rel="icon"][media*="dark"]', "href") || light;
-		return light ? { light, dark } : null;
-	})();
-	const picture = (pair, cls) =>
-		h(
-			"picture",
-			{ class: cls },
-			h("source", { media: "(prefers-color-scheme: dark)", srcset: pair.dark }),
-			h("img", { src: pair.light, alt: "" }),
-		);
 	const MODEL_BUILTINS = new Set(["gemini", "openai", "claude", "grok", "deepseek"]);
 	const MODEL_RULES = [
 		["gemini", /gemini|gemma|imagen|veo|learnlm/i],
@@ -224,12 +212,13 @@ export function client(boot) {
 	const card = ({ title, hint, action }, ...body) => h("section", { class: "card" }, title ? h("div", { class: "card-head" }, grow(h("h2", {}, title), hint ? h("p", { class: "hint" }, hint) : null), action || null) : null, ...body);
 
 	/** 卡片 + 一组行 + 底部说明 */
-	const group = (title, rows, footer, hint) => card({ title, hint }, list(rows), footer ? foot(footer) : null);
+	const group = (title, rows, footer) => card({ title }, list(rows), footer ? foot(footer) : null);
 
 	/** 一行输入框：左边是名称，右边填内容 */
 	const textRow = ({ title, name, placeholder, numeric, after, onedit }) => {
 		const input = h("input", {
 			type: "text",
+			"aria-label": title,
 			value: val(name),
 			placeholder,
 			autocomplete: "off",
@@ -256,6 +245,7 @@ export function client(boot) {
 		if (clearing) hint = "保存后会清除";
 		const input = h("input", {
 			type: "text",
+			"aria-label": title,
 			class: "secret",
 			value: Object.hasOwn(draft, name) ? draft[name] : "",
 			placeholder: hint,
@@ -318,36 +308,55 @@ export function client(boot) {
 		);
 
 	/** 整行宽的多行输入框 */
-	const areaRow = ({ title, hint, value, placeholder, readonly, rows, oninput }) =>
-		h("div", { class: "row block" }, title ? h("p", { class: "sublabel" }, title) : null, h("textarea", { value, placeholder, rows, readonly: readonly ? true : null, spellcheck: "false", autocapitalize: "off", autocorrect: "off", "aria-label": title || null, oninput }), hint ? h("p", { class: "hint" }, hint) : null);
+	const areaRow = ({ title, hint, value, placeholder, readonly, rows, oninput, ariaLabel }) =>
+		h("div", { class: "row block" }, title ? h("p", { class: "sublabel" }, title) : null, h("textarea", { value, placeholder, rows, readonly: readonly ? true : null, spellcheck: "false", autocapitalize: "off", autocorrect: "off", "aria-label": ariaLabel || title || placeholder, oninput }), hint ? h("p", { class: "hint" }, hint) : null);
 
 	/** 测试结果：第一行是状态，下面是内容 */
 	const resultRow = ({ ok, meta, body, image }) =>
-		h("div", { class: "row block result " + (ok ? "good" : "bad") }, h("div", { class: "meta" }, meta), body ? h("div", { class: "reply" }, body) : null, image ? h("img", { src: image, alt: "测试画出的图片" }) : null);
+		h("div", { class: "row block result " + (ok ? "good" : "bad"), role: "status" }, h("div", { class: "meta" }, meta), body ? h("div", { class: "reply" }, body) : null, image ? h("img", { src: image, alt: "测试画出的图片" }) : null);
 
 	/** 开关：点一下在打开和关闭之间切换 */
 	const switchControl = (on, name, onchange) =>
 		h("button", { type: "button", class: "switch", role: "switch", "aria-checked": on ? "true" : "false", "aria-label": name, onclick: () => onchange(!on) }, h("span", { class: "knob" }));
 
-	/** 自定义的确认框：比浏览器自带的 confirm 好看，也不会写着「某某网站显示」。返回 Promise<boolean> */
+	// 弹层打开时，键盘焦点和辅助功能只访问弹层里的控件。
+	const showModal = (position, content, cancel) => {
+		const trigger = document.activeElement;
+		const mask = h("div", {
+			class: "mask " + position,
+			onkeydown: event => {
+				if (event.key === "Escape") cancel();
+			},
+			onclick: event => {
+				if (event.target === mask) cancel();
+			},
+		}, content);
+		layer.append(mask);
+		app.inert = bar.inert = true;
+		content.querySelector("button").focus();
+		return () => {
+			mask.remove();
+			app.inert = bar.inert = false;
+			trigger?.focus();
+		};
+	};
+
 	const ask = (title, message, options) =>
 		new Promise(resolve => {
 			const { confirm, danger } = { confirm: "确定", danger: false, ...options };
 			const finish = answer => {
-				mask.remove();
+				close();
 				resolve(answer);
 			};
-			const mask = h(
-				"div",
-				{
-					class: "mask center",
-					onclick: event => {
-						if (event.target === mask) finish(false);
-					},
-				},
-				h("div", { class: "dialog", role: "alertdialog", "aria-label": title }, h("h3", {}, title), h("p", {}, message), h("div", { class: "actions" }, button({ text: "取消", onclick: () => finish(false) }), button({ text: confirm, primary: !danger, danger, onclick: () => finish(true) }))),
+			const cancel = () => finish(false);
+			const dialog = h("div", { class: "dialog", role: "alertdialog", "aria-modal": "true", "aria-label": title },
+				h("h3", {}, title), h("p", {}, message),
+				h("div", { class: "actions" },
+					button({ text: "取消", onclick: cancel }),
+					button({ text: confirm, primary: !danger, danger, onclick: () => finish(true) }),
+				),
 			);
-			layer.append(mask);
+			const close = showModal("center", dialog, cancel);
 		});
 
 	// ---------- 概览页 ----------
@@ -373,31 +382,33 @@ export function client(boot) {
 		if (status.balanceSupported) rows.push(row(label("余额"), h("span", { class: "value" }, ui.balanceBusy ? "查询中……" : status.balance || "查不到"), linkButton("刷新", refreshBalance)));
 		rows.push(staticRow("设置页账号名", status.accountName));
 		rows.push(staticRow("绘图", config.image ? (config.image.ok ? config.image.label + SEP + config.image.model : config.image.error) : "未启用", config.image && !config.image.ok ? "bad" : ""));
-		if (status.test) rows.push(staticRow("最近测试", status.test, status.testOk ? "good" : "bad"));
+		if (status.test) rows.push(staticRow("最近测试", status.test.replaceAll(" · ", SEP), status.testOk ? "good" : "bad"));
 		return card(
 			{},
 			h("div", { class: "hero" }, modelChip(item, config), grow(h("p", { class: "eyebrow" }, config.label || "还没选好服务商"), h("p", { class: "big" }, config.model || "没有模型")), badge(config.ok ? "已就绪" : "未配置", config.ok ? "good" : "bad")),
 			config.ok ? null : h("div", { class: "banner bad" }, icon("alert", 18), h("span", {}, config.error)),
-			list(rows),
 			actionRow(button({ text: "测试连接", primary: true, busy: ui.testBusy, onclick: runTest }), button({ text: "模型设置", onclick: () => go("models") })),
 			ui.testBusy ? wait("正在等待模型回答，最多 50 秒。") : ui.testResult ? testResultRow(ui.testResult) : null,
+			h("details", { open: ui.open.connection, ontoggle: event => (ui.open.connection = event.target.open) },
+				h("summary", {}, "连接详情", h("span", { class: "chev" }, icon("chevron", 16))),
+				list(rows),
+			),
 		);
 	};
 
-	const tile = (name, value, note, extra) => h("div", { class: "tile" }, h("p", { class: "k" }, name), h("p", { class: "v" }, value), extra || null, h("p", { class: "s" }, note));
+	const tile = (name, value, note, extra) => h("div", { class: "tile" }, h("p", { class: "k" }, name), h("p", { class: "v" }, value), h("p", { class: "s" }, note), extra);
 
 	const statsCard = () => {
-		const { stats, status } = view;
+		const { stats } = view;
 		const rate = stats.rate;
 		return card(
-			{ title: "数据" },
+			{ title: "请求统计" },
 			h(
 				"div",
 				{ class: "stats" },
-				tile("成功率", rate === null ? "—" : rate + "%", stats.total ? "成功 " + stats.ok + " 次" + SEP + "失败 " + stats.fail + " 次" : "还没有请求", rate === null ? null : meter(rate, rate >= 90 ? "good" : rate >= 60 ? "warn" : "bad")),
-				tile("请求", String(stats.total), "原样交给千问 " + stats.passed + " 次"),
-				tile("余额", status.balance || "—", status.balanceSupported ? "在上面可以刷新" : "这家服务商查不了"),
-				tile("平均耗时", stats.average || "—", "最近成功的请求"),
+				tile("请求", String(stats.total), "放行 " + stats.passed + " 次"),
+				tile("成功率", rate === null ? "—" : rate + "%", stats.total ? stats.ok + " 成功 / " + stats.fail + " 失败" : "暂无请求", rate === null ? null : meter(rate, rate >= 90 ? "good" : rate >= 60 ? "warn" : "bad")),
+				tile("平均耗时", stats.average || "—", "成功请求"),
 			),
 		);
 	};
@@ -416,7 +427,7 @@ export function client(boot) {
 			"div",
 			{ class: "row log" },
 			chip(FEATURE_ICON[entry.feature] || "message", tone),
-			grow(h("p", { class: "l1" }, name), h("p", { class: "l2" }, detail.filter(Boolean).join(SEP)), entry.error ? h("p", { class: "err" }, entry.error) : null),
+			grow(h("p", { class: "l1" }, name), h("p", { class: "l2" }, detail.filter(Boolean).map((part, index) => h("span", {}, index ? " " + part : part))), entry.error ? h("p", { class: "err" }, entry.error) : null),
 			badge(entry.pass ? "放行" : entry.ok ? "成功" : "失败", tone),
 		);
 	};
@@ -424,7 +435,7 @@ export function client(boot) {
 	const historyCard = () => {
 		const items = view.history.slice(0, 8);
 		return card(
-			{ title: "最近请求", hint: items.length ? "最近 " + items.length + " 条" : "", action: items.length ? linkButton("清除", clearStats) : null },
+			{ title: "最近请求", action: items.length ? linkButton("清除", clearStats) : null },
 			items.length ? list(items.map(logRow)) : h("div", { class: "empty" }, h("p", { class: "t" }, "还没有请求"), h("p", {}, "用 Siri、写作工具或视觉智能问一次，这里就会有记录。")),
 		);
 	};
@@ -432,8 +443,6 @@ export function client(boot) {
 	// ---------- 模型页 ----------
 
 	const ADD = "__add__";
-	const MODEL_HINT = "";
-
 	/** 下拉框里要有的选项：内置的和自定义的；当前值指着一份已经删掉的自定义服务商时，补一项「已删除」，免得显示成一串编号 */
 	const providerOptions = (name, first) => {
 		const raw = val(name);
@@ -478,7 +487,7 @@ export function client(boot) {
 		const rows = [
 			picker,
 			textRow({ title: "名称", name: field("Name"), placeholder: "给它起个名字", onedit: rename }),
-			selectRow({ title: "接口格式", name: field("Format"), options: view.formats.map(entry => ({ value: entry.id, label: entry.label })), fallback: "openai", after: () => renderOne("model") }),
+			selectRow({ title: "接口格式", name: field("Format"), options: view.formats.map(entry => ({ value: entry.id, label: entry.label })), fallback: "openai", after: renderPage }),
 			textRow({ title: "地址", name: field("URL"), placeholder: info.urlPlaceholder }),
 			textRow({ title: info.modelTitle, name: field("Model"), placeholder: "必填", after: item.format === "azure" ? null : linkButton("选择", () => pickModel("chat")) }),
 			secretRow("密钥", item),
@@ -535,14 +544,14 @@ export function client(boot) {
 			}
 		}
 		rows.push(actionRow(button({ text: "删除这个服务商", small: true, danger: true, onclick: () => deleteCustom(id) })));
-		return group("对话模型", rows, info.note + (open ? "\n「长度字段」只在设置了回答长度上限时才会用到。" : ""), MODEL_HINT);
+		return group("对话模型", rows, info.note + (open ? "\n「长度字段」只在设置了回答长度上限时才会用到。" : ""));
 	};
 
 	const modelCard = () => {
 		const item = provider();
 		if (item.custom) return customCard(item);
 		const rows = [providerRow()];
-		if (item.missing) return group("对话模型", rows, "这个服务商已经删除了，请重新选一家。", MODEL_HINT);
+		if (item.missing) return group("对话模型", rows, "这个服务商已经删除了，请重新选一家。");
 		if (item.relay) {
 			rows.push(textRow({ title: "地址", name: "RelayURL", placeholder: "https://example.com/v1" }));
 			rows.push(
@@ -564,40 +573,37 @@ export function client(boot) {
 		}
 		rows.push(textRow({ title: "模型", name: modelName(item), placeholder: item.model || "必填", after: linkButton("选择", () => pickModel("chat")) }));
 		rows.push(secretRow("密钥", item), clearKeyRow(item, "model"));
-		return group("对话模型", rows, item.relay ? "自己搭的中转不需要密钥时，密钥可以留空。\n地址写到 /v1 为止，只写域名会自动补上 /v1。" : "密钥在服务商的开发者平台创建。\n网页版订阅的登录用不了。", MODEL_HINT);
+		return group("对话模型", rows, item.relay ? "只填域名会自动补上 /v1。中转允许匿名访问时可留空密钥。" : "请使用服务商开发平台提供的 API 密钥。");
 	};
 
-	const searchCard = () => {
+	const toolsCard = () => {
 		const item = provider();
 		const enabled = val("WebSearch") === "1";
 		const toggle = (name, title) => row(label(title), switchControl(val(name) === "1", title, next => {
 			edit(name, next ? "1" : "0");
-			renderOne("search");
+			renderOne("tools");
 		}));
 		const rows = [toggle("WebSearch", "联网搜索")];
 		if (enabled && item.id === "grok") rows.push(toggle("XSearch", "搜索 X"));
 		if (enabled && item.id === "deepseek") rows.push(toggle("ReadURL", "阅读链接"));
-		let note = "Siri 对话和连接测试由模型按需搜索，服务商可能另行收费。";
-		if (enabled && (item.relay || item.custom)) note += " 中转需支持 Responses 或 Claude 的联网工具。";
-		return group("搜索", rows, note);
+		let note = "模型按需搜索，可能产生额外费用。";
+		if (enabled && item.format === "azure") note = "Azure 部署接口暂不支持联网搜索，请关闭此项后再对话。";
+		else if (enabled && (item.relay || item.custom)) note += " 需支持 Responses 或 Claude 联网工具。";
+		return card({ title: "模型工具" },
+			list(rows), foot(note),
+			list([toggle("SiriActions", "Siri 系统操作")]),
+			foot("允许 Siri 创建日程、提醒事项和备忘录。系统可能直接保存。"),
+		);
 	};
-
-	const actionsCard = () => group("设备", [
-		row(label("Siri 系统操作"), switchControl(val("SiriActions") === "1", "Siri 系统操作", next => {
-			edit("SiriActions", next ? "1" : "0");
-			renderOne("actions");
-		})),
-	], "Siri 允许时，可按你的要求创建日程、提醒事项和备忘录。系统可能直接保存。");
 
 	const testCard = () =>
 		card(
-			{ title: "测试连接", hint: "直接试用上方未保存的设置。" },
+			{ title: "测试连接", hint: "使用当前草稿和 Siri 对话提示词。" },
 			list([
-				areaRow({ value: ui.testText, placeholder: "问点什么，不填就问「只回复：pong」", rows: 2, oninput: event => (ui.testText = event.target.value) }),
+				areaRow({ value: ui.testText, placeholder: "输入测试问题，留空测试连通性", rows: 2, oninput: event => (ui.testText = event.target.value) }),
 				actionRow(button({ text: "发送测试", primary: true, busy: ui.testBusy, onclick: runTest })),
 				ui.testBusy ? wait("正在等待模型回答，最多 50 秒。") : ui.testResult ? testResultRow(ui.testResult) : null,
 			]),
-			foot("会带上 Siri 对话的系统提示词。"),
 		);
 
 	const imageCard = () => {
@@ -607,7 +613,7 @@ export function client(boot) {
 		if (item) {
 			rows.push(textRow({ title: "模型", name: "ImageModel", placeholder: item.image.model || "必填", after: linkButton("选择", () => pickModel("image")) }));
 			if (item.id !== chat.id) rows.push(secretRow("密钥", item), clearKeyRow(item, "image"));
-			rows.push(areaRow({ value: ui.drawText, placeholder: "画什么，不填就画一只小企鹅", rows: 2, oninput: event => (ui.drawText = event.target.value) }));
+			rows.push(areaRow({ value: ui.drawText, placeholder: "描述画面，留空生成小企鹅", rows: 2, oninput: event => (ui.drawText = event.target.value) }));
 			rows.push(actionRow(button({ text: "画一张试试", primary: true, busy: ui.drawBusy, onclick: runDraw })));
 			if (ui.drawBusy) rows.push(wait("正在等待画图，最多 55 秒。"));
 			else if (ui.drawResult) {
@@ -617,27 +623,55 @@ export function client(boot) {
 			}
 		}
 		const same = item && item.id === chat.id ? "和对话用的是同一把密钥。\n" : "";
-		return group("绘图", rows, item ? same + "对话模型需要支持工具调用，才能自己决定要不要画图。\n图片要小于 9 MB。试画最多等 55 秒，Siri 使用通用设置里的等待时间。" : "选一家，就能让 Siri 画图。\n画图和对话用同一家的密钥。");
+		return group("绘图", rows, item ? same + "Siri 绘图需对话模型支持工具调用。图片需小于 9 MB，试画最多等待 55 秒。" : "选择绘图服务商以启用 Siri 绘图。");
 	};
 
 	// ---------- 提示词页 ----------
 
-	/** 三份提示词：每一类请求一份 */
-	const PROMPTS = {
-		SystemPrompt: { title: "Siri 对话提示词", builtin: () => (val("ImageProvider") ? view.builtin.draw : view.builtin.plain), notes: "每次提问，手机上的当前时间会自动附在最后。" },
-		ComposePrompt: { title: "写作工具提示词", builtin: () => view.builtin.compose, notes: "给写作工具里的「撰写」用。\n输出格式的要求（正文加三条修改建议）会自动附在后面，不用写。\n每次请求，手机上的当前时间会自动附在最后。" },
-		VisionPrompt: { title: "视觉智能提示词", builtin: () => view.builtin.vision, notes: "给相机识图用，照片会连同提示词一起交给模型。\n每次请求，手机上的当前时间会自动附在最后。" },
+	const generalPrompts = () => ({
+		SystemPrompt: { title: "Siri 对话提示词", builtin: (val("ImageProvider") ? view.builtin.draw : view.builtin.plain), notes: "每次提问，手机上的当前时间会自动附在最后。" },
+		ComposePrompt: { title: "写作工具提示词", builtin: view.builtin.compose, notes: "给写作工具里的「撰写」用。\n输出格式的要求（正文加三条修改建议）会自动附在后面，不用写。\n每次请求，手机上的当前时间会自动附在最后。" },
+		VisionPrompt: { title: "视觉智能提示词", builtin: view.builtin.vision, notes: "给相机识图用，照片会连同提示词一起交给模型。\n每次请求，手机上的当前时间会自动附在最后。" },
+	});
+
+	const examples = {
+		CalendarTemplate: {
+			notes: "{时间}包含日期。没有地点时会省略[在{地点}]整段。[reference]代表日程标题。",
+			reference: "读书会",
+			cases: [["有地点", { 时间: "2027年1月3日下午3点", 地点: "市图书馆" }], ["无地点", { 时间: "2027年1月3日下午3点" }]],
+		},
+		ReminderTemplate: {
+			notes: "没有提醒时间时会省略[时间为{时间}，]整段。[reference]代表提醒标题。",
+			reference: "归还图书",
+			cases: [["有时间", { 时间: "2027年1月3日 14:00" }], ["无时间", {}]],
+		},
+		NoteTemplate: {
+			notes: "[reference]代表备忘录标题和正文，两者之间会自动换行。",
+			reference: "阅读清单\n周末去图书馆借书",
+			cases: [["指令预览", {}]],
+		},
 	};
 
-	/** 一份提示词：折叠着只显示是「内置」还是「自定义」，点开才能看和改。选自定义时先带出内置内容，方便在它的基础上改 */
-	const promptCard = name => {
-		const def = PROMPTS[name];
-		const builtin = def.builtin();
+	const promptGroup = (title, definitions) => {
+		const items = Object.entries(definitions).map(([name, def]) => {
+			const item = h("div");
+			const redraw = focus => {
+				item.replaceChildren(promptCard(name, def, redraw));
+				if (focus) item.querySelector(focus).focus({ preventScroll: true });
+			};
+			redraw();
+			return item;
+		});
+		return h("div", {}, h("p", { class: "eyebrow" }, title), h("div", { class: "prompt-list" }, items));
+	};
+
+	const promptCard = (name, def, redraw) => {
+		const { builtin } = def;
 		const mode = ui.promptMode[name] || (val(name) ? "custom" : "builtin");
 		const open = Boolean(ui.open[name]);
 		const toggleOpen = () => {
 			ui.open[name] = !open;
-			renderOne("prompt:" + name);
+			redraw(".card-head");
 		};
 		const head = h(
 			"div",
@@ -653,40 +687,52 @@ export function client(boot) {
 					toggleOpen();
 				},
 			},
-			grow(h("h2", {}, def.title), h("p", { class: "hint" }, mode === "custom" ? "自定义" + SEP + Array.from(val(name) || builtin).length + " 字" : "使用内置")),
-			badge(mode === "custom" ? "自定义" : "内置", mode === "custom" ? "accent" : ""),
+			grow(h("h2", {}, def.title), mode === "custom" && !open ? h("p", { class: "hint" }, Array.from(val(name) || builtin).length + " 字") : null),
+			open ? null : badge(mode === "custom" ? "自定义" : "内置", mode === "custom" ? "accent" : ""),
 			h("span", { class: "chev" }, icon("chevron", 18)),
 		);
-		const body = open
-			? [
-					list([
-						row(
-							segmented(
-								[
-									{ value: "builtin", label: "内置" },
-									{ value: "custom", label: "自定义" },
-								],
-								mode,
-								pick => {
-									ui.promptMode[name] = pick;
-									if (pick === "builtin") edit(name, "");
-									renderOne("prompt:" + name);
-								},
-							),
-						),
-						mode === "custom" ? areaRow({ value: val(name) || builtin, rows: 12, oninput: event => edit(name, event.target.value) }) : areaRow({ value: builtin, rows: 9, readonly: true }),
-					]),
-					foot((mode === "custom" ? "上面是内置提示词，可以直接在它的基础上改。\n全部删掉就等于用内置的。\n" : "这是内置提示词。想自己写，点上面的「自定义」。\n") + def.notes),
-				]
-			: [];
-		return h("section", { class: "card" + (open ? " open" : "") }, head, ...body);
+		if (!open) return h("section", { class: "card" }, head);
+		const example = examples[name];
+		const preview = example && h("div", { class: "row block preview", role: "status" });
+		const updatePreview = () => {
+			if (!example) return;
+			const rows = [];
+			for (const [label, fields] of example.cases) {
+				const { value, error } = renderTemplate(def, val(name), fields);
+				if (error) return preview.replaceChildren(h("p", { class: "err" }, error));
+				rows.push(h("p", { class: "eyebrow" }, label), h("p", { class: "reply" }, value.replace("[reference]", example.reference)));
+			}
+			preview.replaceChildren(...rows);
+		};
+		updatePreview();
+		const custom = mode === "custom";
+		const controls = segmented([{ value: "builtin", label: "内置" }, { value: "custom", label: "自定义" }], mode, pick => {
+			ui.promptMode[name] = pick;
+			if (pick === "builtin") edit(name, "");
+			redraw(pick === "custom" ? "textarea" : "button");
+		});
+		let rows = custom ? 12 : 9;
+		if (view.actionPrompts[name]) rows = name === "ScreenCalendarPrompt" ? 7 : 3;
+		if (example) rows = 2;
+		const editor = areaRow({
+			ariaLabel: def.title, value: val(name) || builtin, readonly: !custom,
+			rows,
+			hint: example?.notes,
+			oninput: event => {
+				edit(name, event.target.value);
+				updatePreview();
+			},
+		});
+		const notes = example ? "预览使用示例数据，实际结果由Siri解析。" : def.notes ||
+			(name === "ScreenCalendarPrompt" ? "单独用于识别图片中的日程和场次。" : "创建这类记录时，追加到Siri对话提示词后。");
+		return h("section", { class: "card open" }, head, list([row(controls), editor, preview]),
+			foot((custom ? (example ? "清空后使用内置指令。\n" : "清空后使用内置提示词。\n") : "") + notes));
 	};
 
 	// ---------- 接管页 ----------
 
-	const introCard = () => h("div", { class: "intro" }, h("p", {}, "这里决定哪些请求交给你的模型。"), h("p", {}, "靠请求里的 User-Agent 认出是哪个功能发的。"), h("p", {}, "关掉的那一项，原样交给千问。"), h("p", {}, "默认全部打开，改完要点「保存」。"));
+	const introCard = () => h("p", { class: "intro" }, "选择交给当前模型的请求。关闭后由千问处理。");
 
-	/** 一类接管：开关 + 说明（做什么、打开会怎样、关闭会怎样）+ 识别依据。当前的状态那一条会高亮 */
 	const featureCard = item => {
 		const on = featureOn(item);
 		return h(
@@ -696,13 +742,18 @@ export function client(boot) {
 				"div",
 				{ class: "card-head" },
 				chip(FEATURE_ICON[item.id], on ? "" : "muted"),
-				grow(h("h2", {}, item.name), h("p", { class: "hint" }, "识别：" + item.basis)),
+				grow(h("h2", {}, item.name)),
 				switchControl(on, item.name, next => {
 					edit(item.arg, next ? "1" : "0");
 					renderOne("feature:" + item.id);
 				}),
 			),
-			h("div", { class: "explain" }, h("p", { class: "summary" }, item.summary), h("p", { class: "state" + (on ? " active" : "") }, item.on), h("p", { class: "state" + (on ? "" : " active") }, item.off)),
+			h("details", { class: "explain", open: ui.open[item.id], ontoggle: event => (ui.open[item.id] = event.target.open) },
+				h("summary", {}, item.summary, h("span", { class: "chev" }, icon("chevron", 16))),
+				h("p", { class: "hint" }, "识别：" + item.basis),
+				h("p", { class: "state" + (on ? " active" : "") }, item.on),
+				h("p", { class: "state" + (on ? "" : " active") }, item.off),
+			),
 		);
 	};
 
@@ -724,10 +775,10 @@ export function client(boot) {
 			textRow({ title: "账号名", name: "AccountText", placeholder: "{model} · {balance}" }),
 			selectRow({ title: "日志等级", name: "LogLevel", options: levels, fallback: "WARN", after: () => {} }),
 		];
-		return group(
-			"通用",
-			rows,
-			"最多等待：要等模型写完才会显示，范围 " + view.limits.timeout.min + " 到 " + view.limits.timeout.max + "。\n请求策略：连不上时，填你的代理策略组名称。\n账号名：显示在 iOS 设置里千问的账号处。可以用 {provider} 服务商、{model} 模型名、{balance} 余额，用「 · 」隔开；某一段是空的就不显示。",
+		return card({ title: "通用" }, list(rows),
+			h("details", {}, h("summary", {}, "设置说明", h("span", { class: "chev" }, icon("chevron", 16))),
+				foot("等待时间可设为 " + view.limits.timeout.min + " 到 " + view.limits.timeout.max + " 秒，实际时限受代理工具影响。\n请求策略可填写代理策略组名称。\n账号名支持 {provider}、{model} 和 {balance}。用「 · 」分隔可自动隐藏空值。"),
+			),
 		);
 	};
 
@@ -769,7 +820,7 @@ export function client(boot) {
 		return card(
 			{ title: "外观" },
 			list([themeRow]),
-			foot(minimal ? "简约主题使用纯色分组卡片并关闭背景动效，更省电。\n保存在当前浏览器，浅色与深色跟随系统。" : "高斯模糊主题使用半透明磨砂卡片与柔光动态背景。\n保存在当前浏览器，浅色与深色跟随系统。"),
+			foot(minimal ? "纯色分组卡片，深浅色跟随系统。" : "导航栏使用高斯模糊，深浅色跟随系统。"),
 		);
 	};
 
@@ -778,22 +829,24 @@ export function client(boot) {
 	/** 页面 → 里面的卡片（id 就是 renderOne 用的名字） */
 	const PAGES = [
 		{ id: "overview", label: "概览", glyph: "home", cards: ["hero", "stats", "takeover", "history"] },
-		{ id: "models", label: "模型", glyph: "cpu", cards: ["model", "search", "actions", "test", "image"] },
-		{ id: "prompts", label: "提示词", glyph: "text", cards: ["prompt:SystemPrompt", "prompt:ComposePrompt", "prompt:VisionPrompt"] },
+		{ id: "models", label: "模型", glyph: "cpu", cards: ["model", "tools", "test", "image"] },
+		{ id: "prompts", label: "提示词", glyph: "text", cards: ["generalPrompts", "actionPrompts", "actionTemplates"] },
 		{ id: "features", label: "接管", glyph: "toggle", cards: ["intro", "feature:vision", "feature:compose", "feature:chat", "feature:account"] },
 		{ id: "settings", label: "设置", glyph: "sliders", cards: ["look", "general", "maintenance", "about"] },
 	];
 
-	const BUILDERS = { hero: heroCard, stats: statsCard, takeover: takeoverCard, history: historyCard, model: modelCard, search: searchCard, actions: actionsCard, test: testCard, image: imageCard, intro: introCard, look: lookCard, general: generalCard, maintenance: maintenanceCard, about: aboutCard };
+	const BUILDERS = { hero: heroCard, stats: statsCard, takeover: takeoverCard, history: historyCard, model: modelCard, tools: toolsCard, test: testCard, image: imageCard, intro: introCard, look: lookCard, general: generalCard, maintenance: maintenanceCard, about: aboutCard };
 
 	/** 按 id 生成一张卡片 */
 	const build = id => {
-		if (id.startsWith("prompt:")) return promptCard(id.slice(7));
+		if (id === "generalPrompts") return promptGroup("通用", generalPrompts());
+		if (id === "actionPrompts") return promptGroup("系统操作", view.actionPrompts);
+		if (id === "actionTemplates") return promptGroup("Siri 执行指令模板（高级）", view.actionTemplates);
 		if (id.startsWith("feature:")) return featureCard(view.features.find(item => item.id === id.slice(8)));
 		return BUILDERS[id]();
 	};
 
-	const logo = () => (brandIcons ? picture(brandIcons, "logo") : h("span", { class: "logo" }, icon("bolt", 20)));
+	const logo = () => h("span", { class: "logo" }, icon("wave", 22));
 
 	/** 右上角的状态：没配好 / 接管项有关着的 / 运行中 */
 	const statusPill = () => {
@@ -807,7 +860,7 @@ export function client(boot) {
 		const pill = statusPill();
 		const page = PAGES.find(item => item.id === ui.page);
 		return [
-			h("div", { class: "brand" }, logo(), h("div", { class: "brand-text" }, h("p", { class: "app-name" }, "Siri 大模型"), h("p", { class: "sub" }, view.config.label ? view.config.label + SEP + view.config.model : "还没选好服务商"))),
+			h("div", { class: "brand" }, logo(), h("span", {}, "Siri 大模型")),
 			h("h1", { class: "page-title" }, page.label),
 			h("span", { class: "pill " + pill.tone }, pill.text),
 		];
@@ -840,11 +893,12 @@ export function client(boot) {
 	/** 重画当前页面里的全部卡片（服务商这类会改变页面结构的选项变化时用） */
 	function renderPage() {
 		slots.clear();
+		chrome.page.setAttribute("data-page", ui.page);
 		chrome.page.replaceChildren(
 			...PAGES.find(item => item.id === ui.page).cards.flatMap(id => {
 				const node = build(id);
 				if (!node) return [];
-				const slot = h("div", { class: "slot" }, node);
+				const slot = h("div", { class: "slot", "data-slot": id }, node);
 				slots.set(id, slot);
 				return [slot];
 			}),
@@ -1003,25 +1057,17 @@ export function client(boot) {
 	// ---------- 弹层：选择模型、添加服务商 ----------
 
 	function closeSheet() {
+		ui.sheet?.close();
 		ui.sheet = null;
-		layer.querySelector(".sheet-mask")?.remove();
 	}
 
-	/** 从底部弹出一层（点遮罩或「取消」收起），返回放内容的容器 */
 	function openSheet(title) {
 		const body = h("div", { class: "sheet-body" });
-		const mask = h(
-			"div",
-			{
-				class: "mask bottom sheet-mask",
-				onclick: event => {
-					if (event.target === mask) closeSheet();
-				},
-			},
-			h("div", { class: "sheet", role: "dialog", "aria-label": title }, h("div", { class: "sheet-head" }, h("strong", {}, title), linkButton("取消", closeSheet)), body),
+		const sheet = h("div", { class: "sheet", role: "dialog", "aria-modal": "true", "aria-label": title },
+			h("div", { class: "sheet-head" }, h("strong", {}, title), linkButton("取消", closeSheet)),
+			body,
 		);
-		layer.querySelector(".sheet-mask")?.remove();
-		layer.append(mask);
+		ui.sheet.close = showModal("bottom sheet-mask", sheet, closeSheet);
 		return body;
 	}
 
@@ -1037,6 +1083,7 @@ export function client(boot) {
 		const search = h("input", {
 			type: "search",
 			class: "search",
+			"aria-label": "搜索模型",
 			placeholder: "搜索",
 			autocomplete: "off",
 			autocapitalize: "off",
@@ -1061,6 +1108,7 @@ export function client(boot) {
 							{
 								type: "button",
 								class: "row pick",
+								"aria-pressed": id === val(name) ? "true" : "false",
 								onclick: () => {
 									edit(name, id);
 									closeSheet();

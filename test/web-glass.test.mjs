@@ -20,11 +20,11 @@ test("默认高斯模糊主题：首屏同步主 theme-color 及浅深双标签�
 	env.boot();
 	assert.deepEqual(plain(env.api().look()), DEFAULTS);
 	assert.equal(env.documentElement.classList.contains("theme-minimal"), false);
-	assert.deepEqual(env.themeColors(), ["#eef2f6", "#eef2f6", "#0f131a"]);
+	assert.deepEqual(env.themeColors(), ["#f7f8fa", "#f7f8fa", "#101113"]);
 
 	const darkEnv = createGlassEnv({ media: [DARK] });
 	darkEnv.boot();
-	assert.deepEqual(darkEnv.themeColors(), ["#0f131a", "#eef2f6", "#0f131a"]);
+	assert.deepEqual(darkEnv.themeColors(), ["#101113", "#f7f8fa", "#101113"]);
 });
 
 test("切换简约主题与恢复默认：实时同步 html.theme-minimal 类名、Safari theme-color 与本地存储；忽略非法值", () => {
@@ -50,7 +50,7 @@ test("切换简约主题与恢复默认：实时同步 html.theme-minimal 类名
 	api.reset();
 	assert.deepEqual(plain(api.look()), DEFAULTS);
 	assert.equal(env.documentElement.classList.contains("theme-minimal"), false);
-	assert.deepEqual(env.themeColors(), ["#eef2f6", "#eef2f6", "#0f131a"]);
+	assert.deepEqual(env.themeColors(), ["#f7f8fa", "#f7f8fa", "#101113"]);
 	assert.equal(env.stored.has("siri-llm-look"), false);
 });
 
@@ -69,7 +69,7 @@ test("Safari 顶栏滚动衔接与深浅色变化通知：页面在顶部时不�
 	env.media.add(DARK);
 	for (const item of env.schemeListeners) if (item.query === DARK) item.listener({});
 	assert.equal(notified, 1);
-	assert.deepEqual(env.themeColors(), ["#0f131a", "#eef2f6", "#0f131a"]);
+	assert.deepEqual(env.themeColors(), ["#101113", "#f7f8fa", "#101113"]);
 	stop();
 	env.api().set({ theme: "minimal" });
 	assert.equal(notified, 1);

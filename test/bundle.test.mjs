@@ -202,7 +202,7 @@ test("设置面板（打包后）：入口直接跳到面板页；页面脚本�
 	const look = createGlassEnv();
 	look.run(glassScript);
 	assert.equal(look.api().look().theme, "glass");
-	assert.deepEqual(look.themeColors(), ["#eef2f6", "#eef2f6", "#0f131a"]);
+	assert.deepEqual(look.themeColors(), ["#f7f8fa", "#f7f8fa", "#101113"]);
 	look.api().set({ theme: "minimal" });
 	assert.equal(look.documentElement.classList.contains("theme-minimal"), true);
 	assert.deepEqual(look.themeColors(), ["#f2f2f7", "#f2f2f7", "#000000"]);
@@ -214,7 +214,7 @@ test("设置面板（打包后）：入口直接跳到面板页；页面脚本�
 	};
 	const panel = await openPanel({ args, runner: env => runPage(script, env), transport });
 	assert.deepEqual(panel.tabNames(), ["概览", "模型", "提示词", "接管", "设置"]);
-	assert.deepEqual(panel.titles(), ["数据", "接管状态", "最近请求"]);
+	assert.deepEqual(panel.titles(), ["请求统计", "接管状态", "最近请求"]);
 	assert.ok(panel.calls.every(call => call.headers["X-Siri-Token"] === token), "页面脚本用的是入口跳转地址里的令牌");
 	assert.equal(panel.input("对话模型", "密钥").attrs.placeholder, "已填写 bund…-key");
 
@@ -237,7 +237,7 @@ test("设置面板（打包后）：入口直接跳到面板页；页面脚本�
 	await panel.settle();
 	assert.equal(panel.toast().textContent, "已保存");
 	assert.deepEqual(JSON.parse(surge.store.get("SiriLLMSettings")), { RelayModel: "bundle-model-b" });
-	assert.equal(panel.app.querySelector(".sub").textContent, "中转 · bundle-model-b");
+	assert.equal(panel.hero().querySelector(".big").textContent, "bundle-model-b");
 	assert.equal(panel.value("关于", "版本"), version, "打包时把 package.json 里的版本号放进了面板");
 	assert.ok(!panel.dump().includes("bundle-secret-key"), "页面里没有密钥明文");
 });

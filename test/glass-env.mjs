@@ -35,7 +35,7 @@ export function createGlassEnv({ saved, media = [], scrollY = 0 } = {}) {
 	const documentElement = { classList: new FakeClassList() };
 	const metas = [
 		{
-			attrs: { name: "theme-color", content: "#eef2f6" },
+			attrs: { name: "theme-color", content: "#f7f8fa" },
 			getAttribute(name) {
 				return this.attrs[name] ?? null;
 			},
@@ -44,7 +44,7 @@ export function createGlassEnv({ saved, media = [], scrollY = 0 } = {}) {
 			},
 		},
 		{
-			attrs: { name: "theme-color", content: "#eef2f6", media: "(prefers-color-scheme: light)" },
+			attrs: { name: "theme-color", content: "#f7f8fa", media: "(prefers-color-scheme: light)" },
 			getAttribute(name) {
 				return this.attrs[name] ?? null;
 			},
@@ -53,7 +53,7 @@ export function createGlassEnv({ saved, media = [], scrollY = 0 } = {}) {
 			},
 		},
 		{
-			attrs: { name: "theme-color", content: "#0f131a", media: "(prefers-color-scheme: dark)" },
+			attrs: { name: "theme-color", content: "#101113", media: "(prefers-color-scheme: dark)" },
 			getAttribute(name) {
 				return this.attrs[name] ?? null;
 			},

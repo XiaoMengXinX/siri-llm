@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { surge } from "./surge-global.mjs";
-import { FAVICON_DARK, FAVICON_LIGHT } from "../src/web-icon.mjs";
 import { renderPanelPage } from "../src/web-page.mjs";
 import { runPage } from "./fake-dom.mjs";
 import { createGlassEnv, fakeGlass } from "./glass-env.mjs";
@@ -45,22 +44,11 @@ test("设置页第一张卡片是「外观」：支持在「高斯模糊」与�
 	assert.equal(panel.cardButton(LOOK, "高斯模糊").getAttribute("aria-pressed"), "true");
 });
 
-test("概览页单色扁平矢量图标与双模式品牌标志：首卡按所选服务商或中转模型名自动切换（Gemini / ChatGPT / Claude / Grok / DeepSeek / 通用），接管状态四项使用单色矢量剪影", async () => {
+test("概览页服务商图标和导航标志：首卡按所选服务商或中转模型名自动切换（Gemini / ChatGPT / Claude / Grok / DeepSeek / 通用），接管状态四项使用单色矢量剪影", async () => {
 	const html = renderPanelPage({ token: "a1b2c3d4e5f60718293a4b5c6d7e8f90", nonce: "0123456789abcdef0123456789abcdef" });
 	const clientScript = [...html.matchAll(/<script nonce="[0-9a-f]+">([\s\S]*?)<\/script>/g)][1][1];
 
-	const mountWithIcons = async args =>
-		openPanel({
-			args,
-			runner: env => {
-				env.document.querySelector = selector => {
-					if (selector === 'link[rel="icon"][media*="light"]') return { getAttribute: () => FAVICON_LIGHT };
-					if (selector === 'link[rel="icon"][media*="dark"]') return { getAttribute: () => FAVICON_DARK };
-					return null;
-				};
-				runPage(clientScript, env);
-			},
-		});
+	const mountWithIcons = args => openPanel({ args, runner: env => runPage(clientScript, env) });
 
 	const cases = [
 		[{ Provider: "gemini", GeminiKey: "k" }, "gemini"],
@@ -80,9 +68,8 @@ test("概览页单色扁平矢量图标与双模式品牌标志：首卡按所�
 	}
 
 	const panel = await mountWithIcons(GROK);
-	const brandPic = panel.app.querySelector(".brand").querySelector("picture");
-	assert.equal(brandPic.querySelector("source").getAttribute("srcset"), FAVICON_DARK);
-	assert.equal(brandPic.querySelector("img").getAttribute("src"), FAVICON_LIGHT);
+	assert.ok(panel.app.querySelector(".brand").querySelector("svg"));
+	assert.ok(panel.app.querySelector(".side-brand").querySelector("svg"));
 
 	const takeoverChips = panel.section("接管状态").findAll(el => el.hasClass("chip"));
 	assert.equal(takeoverChips.length, 4);

@@ -1,7 +1,7 @@
 /**
  * 设置面板的本地预览：在电脑上用浏览器看和试面板，不需要手机、不需要 Surge。
  *
- *   npm run dev          然后打开 http://localhost:5191/
+ *   npm run dev          然后打开 http://127.0.0.1:5191/
  *
  * 做法：把浏览器的请求交给真正的 src/web.mjs 脚本处理（假的 Surge 全局环境来自 test/），
  * 模型、画图、模型列表、余额这些服务商接口由一个本地的假服务代答，所以点「测试」「画一张试试」都有结果。
@@ -14,6 +14,7 @@ import { surge } from "../test/surge-global.mjs";
 import { ENTRY_PATH, OAUTH_HOST } from "../src/constants.mjs";
 import { recordPass, recordRequest, recordTest } from "../src/state.mjs";
 import { run } from "../src/web.mjs";
+import { PING } from "../src/test-model.mjs";
 import { argString, startUpstream } from "../test/helpers.mjs";
 
 const PORT = Number(process.env.PORT) || 5191;
@@ -74,6 +75,7 @@ const provider = await startUpstream(async (req, res) => {
 		return json(res, { choices: [{ message: { content: `这是模拟模型的回答。\n你问的是：${user}\n系统提示词一共 ${system.length} 个字。` } }] });
 	}
 	if (path.endsWith("/responses")) {
+		if (req.body.input.at(-1).content[0].text === PING) return json(res, { output: [{ type: "message", content: [{ type: "output_text", text: "pong" }] }] });
 		const content = [{ type: "output_text", text: "这是模拟搜索结果。", annotations: [{ type: "url_citation", url: "https://example.com/", title: "示例来源" }] }];
 		return json(res, { output: [{ type: "web_search_call", status: "completed" }, { type: "message", content }] });
 	}
@@ -98,7 +100,7 @@ const ARGUMENT = argString({
 });
 
 /**
- * 预先放几条请求记录和一次测试结果，这样一打开就能看到「数据」「最近请求」长什么样。
+ * 预先放几条请求记录和一次测试结果，这样一打开就能看到「请求统计」「最近请求」长什么样。
  * 记录的时间是现在往前推的，所以先把 Date.now 临时改一下再还原。
  */
 const realNow = Date.now;
@@ -153,4 +155,4 @@ createServer(async (req, res) => {
 		res.writeHead(500, { "content-type": "text/plain; charset=utf-8" });
 		res.end(String(error?.stack ?? error));
 	}
-}).listen(PORT, () => console.log(`设置面板预览：http://localhost:${PORT}/`));
+}).listen(PORT, "127.0.0.1", () => console.log(`设置面板预览：http://127.0.0.1:${PORT}/`));
