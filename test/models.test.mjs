@@ -37,27 +37,33 @@ test("buildModelsRequest：OpenAI 格式是 GET {前缀}/models；Claude 格式�
 
 	assert.equal(buildModelsRequest({ format: "openai", provider: "relay", baseURL: "https://a.com/v1/chat/completions", key: "" }).url, "https://a.com/v1/models");
 	assert.equal(buildModelsRequest({ format: "anthropic", provider: "relay", baseURL: "https://a.com/v1/messages", key: "k" }).url, "https://a.com/v1/models?limit=1000");
+
+	const gemini = buildModelsRequest({ format: "gemini", provider: "gemini", baseURL: "https://generativelanguage.googleapis.com/v1beta", key: "AIza-1" });
+	assert.equal(gemini.url, "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000");
+	assert.equal(gemini.headers["x-goog-api-key"], "AIza-1");
+	assert.ok(!("Authorization" in gemini.headers));
+	assert.equal(buildModelsRequest({ format: "gemini", provider: "gemini", baseURL: "https://generativelanguage.googleapis.com/v1beta/openai", key: "AIza-1" }).url, "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000");
 });
 
 test("parseModels：OpenAI / Claude 的 { data: [{ id }] }、{ models: [...] }、直接数组、纯文字数组都认", () => {
-	assert.deepEqual(parseModels(200, JSON.stringify({ object: "list", data: [{ id: "gpt-5" }, { id: "gpt-4o" }] })), ["gpt-4o", "gpt-5"]);
-	assert.deepEqual(parseModels(200, JSON.stringify({ data: [{ id: "claude-b", display_name: "B" }, { id: "claude-a" }], has_more: false })), ["claude-a", "claude-b"]);
-	assert.deepEqual(parseModels(200, JSON.stringify({ models: [{ name: "m2" }, { name: "m1" }] })), ["m1", "m2"]);
-	assert.deepEqual(parseModels(200, JSON.stringify([{ id: "b" }, "a"])), ["a", "b"]);
-	assert.deepEqual(parseModels(200, JSON.stringify({ data: ["z", "y"] })), ["y", "z"]);
+	assert.deepEqual(parseModels(200, JSON.stringify({ object: "list", data: [{ id: "gpt-5" }, { id: "gpt-4o" }] })).models, ["gpt-4o", "gpt-5"]);
+	assert.deepEqual(parseModels(200, JSON.stringify({ data: [{ id: "claude-b", display_name: "B" }, { id: "claude-a" }], has_more: false })).models, ["claude-a", "claude-b"]);
+	assert.deepEqual(parseModels(200, JSON.stringify({ models: [{ name: "m2" }, { name: "m1" }] })).models, ["m1", "m2"]);
+	assert.deepEqual(parseModels(200, JSON.stringify([{ id: "b" }, "a"])).models, ["a", "b"]);
+	assert.deepEqual(parseModels(200, JSON.stringify({ data: ["z", "y"] })).models, ["y", "z"]);
 });
 
 test("parseModels：去重、排序、去掉 Gemini 的 models/ 前缀、最多 500 个", () => {
-	assert.deepEqual(parseModels(200, JSON.stringify({ data: [{ id: "models/gemini-2.5-pro" }, { id: "gemini-2.5-pro" }, { id: "models/gemini-2.5-flash" }] })), ["gemini-2.5-flash", "gemini-2.5-pro"]);
+	assert.deepEqual(parseModels(200, JSON.stringify({ data: [{ id: "models/gemini-2.5-pro" }, { id: "gemini-2.5-pro" }, { id: "models/gemini-2.5-flash" }] })).models, ["gemini-2.5-flash", "gemini-2.5-pro"]);
 	const many = { data: Array.from({ length: 800 }, (_, i) => ({ id: `m-${String(i).padStart(3, "0")}` })) };
-	const models = parseModels(200, JSON.stringify(many));
+	const { models } = parseModels(200, JSON.stringify(many));
 	assert.equal(models.length, 500);
 	assert.equal(models[0], "m-000");
 });
 
 test("parseModels：形状不对时给空列表而不是抛错；空 id、非文字的项被忽略", () => {
 	for (const body of [{}, { data: "oops" }, { data: null }, { data: [] }, { data: [null, 5, {}, { id: "" }, { id: 7 }] }, "plain", 42]) {
-		assert.deepEqual(parseModels(200, JSON.stringify(body)), [], JSON.stringify(body));
+		assert.deepEqual(parseModels(200, JSON.stringify(body)).models, [], JSON.stringify(body));
 	}
 });
 
@@ -75,7 +81,7 @@ test("listModels：真的发一次 GET（带认证头、不带请求体），返
 	const up = await startUpstream((_, res) => reply(res, { data: [{ id: "model-b" }, { id: "model-a" }] }));
 	t.after(() => up.close());
 	surge.reset();
-	const models = await listModels({ format: "openai", provider: "relay", baseURL: `${up.url}/v1`, key: "sk-listing", policy: "MyProxy" }, { timeout: 9 });
+	const { models } = await listModels({ format: "openai", provider: "relay", baseURL: `${up.url}/v1`, key: "sk-listing", policy: "MyProxy" }, { timeout: 9 });
 	assert.deepEqual(models, ["model-a", "model-b"]);
 	assert.equal(up.requests[0].method, "GET");
 	assert.equal(up.requests[0].url, "/v1/models");
@@ -109,4 +115,20 @@ test("isChatModel：画图模型（含 Nano Banana 和 Gemini 的 -image 系列�
 		assert.equal(isChatModel(id), false, id);
 	}
 	for (const id of ["gemini-3.5-flash-lite", "gemini-4-hydrogen", "gemini-3.1-pro", "gpt-6-luna", "gpt-6.2-sol", "grok-4.7", "claude-sonnet-5-5", "deepseek-flash", "deepseek-v4-pro"]) assert.equal(isChatModel(id), true, id);
+});
+
+test("parseModels：一并提取 Claude capabilities.effort 与 Gemini thinking 布尔元数据", () => {
+	const claude = parseModels(
+		200,
+		JSON.stringify({
+			data: [
+				{ id: "claude-opus-5-5", capabilities: { effort: { supported: true, low: { supported: true }, medium: { supported: true }, high: { supported: true }, xhigh: { supported: true }, max: { supported: true } } } },
+				{ id: "plain-model" },
+			],
+		}),
+	);
+	assert.deepEqual(claude, { models: ["claude-opus-5-5", "plain-model"], meta: { "claude-opus-5-5": { levels: ["low", "medium", "high", "xhigh", "max"] } } });
+
+	const gem = parseModels(200, JSON.stringify({ models: [{ name: "models/gemini-4-hydrogen", thinking: true }, { name: "models/gemini-2.0-flash", thinking: false }] }));
+	assert.deepEqual(gem, { models: ["gemini-2.0-flash", "gemini-4-hydrogen"], meta: { "gemini-2.0-flash": { thinking: false }, "gemini-4-hydrogen": { thinking: true } } });
 });

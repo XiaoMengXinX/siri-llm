@@ -69,6 +69,9 @@ test("resolveImageConfig：自定义服务商也能画图（OpenAI 兼容或 Res
 	const plain = resolveImageConfig({ ImageProvider: `custom:${ID}`, ImageModel: "img-1", ...draft() });
 	assert.equal("userAgent" in plain, false);
 	assert.equal("headers" in plain, false);
+	const gpt = resolveImageConfig({ ImageProvider: `custom:${ID}`, ImageModel: "gpt-image-1", ...draft() });
+	assert.deepEqual([gpt.extra, gpt.optionalExtra], [{ output_format: "jpeg" }, ["output_format"]], "gpt-image 默认要 JPEG，这是上游不认时可以去掉的默认值");
+	assert.equal("optionalExtra" in plain, false);
 
 	const request = buildImageRequest(resolveImageConfig({ ImageProvider: `custom:${ID}`, ImageModel: "img-1", ...draft({ Key: "sk-1", UserAgent: "UA/1", Headers: "X-A: 1\nAuthorization: Bearer own" }) }), "一只猫");
 	assert.equal(request.url, "https://r.test/v1/images/generations");
@@ -388,4 +391,10 @@ test("所有接口的响应里都不会出现自定义服务商的密钥", async
 	const text = JSON.stringify(responses);
 	assert.ok(text.length > 1000);
 	assert.ok(!text.includes("TOP-SECRET"), "响应里出现了密钥");
+});
+
+test("自定义绘图：改图授权匹配完整地址，切换同域路径不继承", () => {
+	const args = { ImageProvider: `custom:${ID}`, ImageModel: "img", ImageEditURL: "https://r.test/v1/", ...draft() };
+	assert.equal(resolveImageConfig(args).openAIEdit, true);
+	assert.ok(!resolveImageConfig({ ...args, ...draft({ URL: "https://r.test/other" }) }).openAIEdit);
 });

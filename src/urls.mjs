@@ -8,12 +8,31 @@ export const DEFAULT_AZURE_VERSION = "2024-10-21";
 /** Gemini 原生接口的地址前缀（画图用 :generateContent） */
 export const GEMINI_ROOT = "https://generativelanguage.googleapis.com/v1beta";
 
+const isHost = host => {
+	const pattern = new RegExp(`^https://${host.replaceAll(".", "\\.")}(?:[/:?#]|$)`, "i");
+	return url => pattern.test(url.trim());
+};
+
 /**
  * 这个地址是不是 Google 的 Gemini 接口（官方的 OpenAI 兼容地址 …/v1beta/openai 也算）。
  * @param {string} url 服务商地址
  * @returns {boolean} 是 generativelanguage.googleapis.com 就返回 true
  */
-export const isGeminiURL = url => /^https:\/\/generativelanguage\.googleapis\.com(?:[/:?#]|$)/i.test(url.trim());
+export const isGeminiURL = isHost("generativelanguage.googleapis.com");
+
+/**
+ * 这个地址是不是 OpenAI 官方接口（改图走 JSON 版的 /images/edits）。
+ * @param {string} url 服务商地址
+ * @returns {boolean} 是 api.openai.com 就返回 true
+ */
+export const isOpenAIURL = isHost("api.openai.com");
+
+/**
+ * 这个地址是不是 xAI（Grok）官方接口（改图走 JSON 版的 /images/edits）。
+ * @param {string} url 服务商地址
+ * @returns {boolean} 是 api.x.ai 就返回 true
+ */
+export const isXAIURL = isHost("api.x.ai");
 
 /**
  * 规范中转地址：必须以 http(s):// 开头；只写了域名时自动补 /v1。

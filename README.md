@@ -9,6 +9,7 @@
   <img src="https://img.shields.io/badge/Loon-%E6%94%AF%E6%8C%81-blue?style=flat-square" alt="Loon">
   <img src="https://img.shields.io/badge/Quantumult%20X-%E6%94%AF%E6%8C%81-brightgreen?style=flat-square" alt="Quantumult X">
   <img src="https://img.shields.io/badge/Stash-%E6%94%AF%E6%8C%81-purple?style=flat-square" alt="Stash">
+  <img src="https://img.shields.io/badge/Shadowrocket-%E6%94%AF%E6%8C%81-red?style=flat-square" alt="Shadowrocket">
 </p>
 
 > 原作者为baby（Yu9191）。本仓库从[githubdulong/Script的siri-llm子目录](https://github.com/githubdulong/Script/tree/master/BabyBackup/siri-llm)独立维护，保留原项目的MIT许可。
@@ -41,6 +42,10 @@ https://raw.githubusercontent.com/XiaoMengXinX/siri-llm/main/Siri.LLM.stoverride
 
 Stash 5.0及以上版本支持在覆写详情里编辑参数。
 
+### Shadowrocket 模块
+
+https://raw.githubusercontent.com/XiaoMengXinX/siri-llm/main/Siri.LLM.shadowrocket.sgmodule
+
 ## 打开方法
 
 - **Stash** 用户可以直接点首页的「Siri 大模型」磁贴，打开Web设置面板。
@@ -52,11 +57,11 @@ Stash 5.0及以上版本支持在覆写详情里编辑参数。
 2. 检查「模型工具」里的「联网搜索」和「Siri 系统操作」。两项默认开启。如果使用Azure部署或中转只支持Chat Completions，请先关闭联网搜索。
 3. 在「测试连接」里将问题留空，点「发送测试」。收到回复后点「保存」。要验证联网搜索，可以再输入「请联网查一下Node.js官网最新的LTS版本并附上来源」，查看返回的来源链接。
 
-面板里保存的设置优先于Surge模块、Loon插件和Stash覆写中的同名参数。Quantumult X用户直接在面板里配置。
+面板里保存的设置优先于Surge模块、Loon插件和Stash覆写中的同名参数。Quantumult X和Shadowrocket用户直接在面板里配置。
 
 ## 更新订阅
 
-从1.8.0起，四个平台的远程脚本地址都带有版本参数，例如`SiriLLM.web.js?v=1.8.0`。**订阅地址保持不变**，更新模块、插件、远程重写或覆写即可获取新的脚本地址。
+从1.8.0起，各个平台的远程脚本地址都带有版本参数，例如`SiriLLM.web.js?v=1.9.0`。**订阅地址保持不变**，更新模块、插件、远程重写或覆写即可获取新的脚本地址。
 
 Surge和Stash的脚本默认每天更新一次。要立即使用新版，可以在更新模块或覆写后手动刷新脚本。
 
@@ -72,7 +77,9 @@ Surge和Stash的脚本默认每天更新一次。要立即使用新版，可以�
 - **[识屏添加日程](docs/USAGE.md#siri-系统操作)** 打开海报，对Siri说「把屏幕上的活动添加到日历」。如果看到单场预览，核对后回复「确认」或「取消」。有多个场次时，在同一段对话里说「把第二场添加到日历」。
 - **[提醒事项和备忘录](docs/USAGE.md#siri-系统操作)** 可以直接说「明天上午九点提醒我取票」或「把刚才的回答保存到备忘录」。
 - **[自定义系统操作](docs/USAGE.md#自定义系统操作)** 在「提示词」页调整模型提取日程、提醒事项和备忘录的方式。在「Siri 执行指令模板（高级）」中编辑并预览交给Siri的指令。
-- **[绘图](docs/USAGE.md#画图)** 在「模型」→「绘图」里选择服务商和绘图模型。让Siri画图还需要对话模型支持工具调用。
+- **[绘图和改图](docs/USAGE.md#画图)** 在「模型」→「绘图」里选择服务商和绘图模型。让Siri画图或连续改图需要对话模型支持工具调用。中转支持Sub2API时，可选择异步绘图，稍后说「查看刚才的图片」取回结果。
+- **[思考强度](docs/USAGE.md#模块参数)** 可分别调整对话和绘图模型的思考档位，面板会按模型能力给出可选值。
+- **[视觉智能联网](docs/USAGE.md#视觉智能)** 相机识图可按需联网。上游返回的结构化来源会随回答交给Siri显示。
 
 系统操作需要模型支持工具调用，识屏还需要模型支持图片。只有Siri在当轮提供设备工具时，脚本才能提交操作。系统可能直接保存，长标题和场馆名也可能被Siri重新解析。请在对应App里核对结果，再决定是否重试。
 
@@ -80,7 +87,7 @@ Surge和Stash的脚本默认每天更新一次。要立即使用新版，可以�
 
 - Quantumult X已在实机上验证过Siri对话、识屏添加日程、创建提醒事项和备忘录。1.9.1 build976的实测中，单次请求约12秒就可能超时，耗时较长的绘图请求尤其容易受影响。
 - 原项目实测过Surge和Loon的文字回答、视觉智能，以及iOS和Mac上的续聊和Gemini画图。其他绘图接口、写作工具和账号名显示仍缺少完整的实机验证。
-- Stash的覆写和脚本已核对过，1.8.0版Web面板的更新流程仍待实机验证。
+- Stash覆写和Shadowrocket模块已做本地检查，1.9.0版的更新流程仍待实机验证。
 
 ## 免责声明
 

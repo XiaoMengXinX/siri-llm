@@ -1,6 +1,7 @@
 import { fetch } from "./deps.mjs";
 import { headerOf } from "./headers.mjs";
-import { UpstreamError, apiRoot, errorMessage, failureText, notJsonError, requestHeaders } from "./llm.mjs";
+import { UpstreamError, apiRoot, failureText, parseUpstreamJSON, requestHeaders } from "./llm.mjs";
+import { extractModelThinking } from "./thinking.mjs";
 
 /** 最多返回多少个模型名（个别中转会列出上千个） */
 const MAX_MODELS = 500;
@@ -23,6 +24,7 @@ export const isChatModel = id => !NOT_CHAT.test(id);
  */
 export function buildModelsRequest(source) {
 	const root = apiRoot(source.baseURL);
+	if (source.format === "gemini") return { url: `${root.replace(/\/openai$/i, "")}/models?pageSize=1000`, headers: requestHeaders(source) };
 	return {
 		url: source.format === "anthropic" ? `${root}/models?limit=1000` : `${root}/models`,
 		headers: requestHeaders(source),
@@ -30,36 +32,39 @@ export function buildModelsRequest(source) {
 }
 
 /**
- * 从「列出模型」的返回里取出模型名：去重、按字母排序。
+ * 从「列出模型」的返回里取出模型名与上游附带的思考能力元数据：去重、按字母排序。
  * 兼容 { data: [{ id }] }（OpenAI、Claude）、{ models: [...] }、直接是数组，以及 Gemini 带的 models/ 前缀。
  * @param {number} status HTTP 状态码
  * @param {string} body 响应体文本
  * @param {string} [contentType] 响应的 Content-Type（只用在「内容是空的」的报错里）
- * @returns {string[]} 模型名
+ * @returns {{models:string[],meta:Record<string,{levels?:string[],thinking?:boolean}>}} 模型名与能力元数据
  * @throws {UpstreamError} 状态码不是 2xx、内容不是 JSON、或上游返回了错误信息时
  */
 export function parseModels(status, body, contentType) {
-	if (status < 200 || status >= 300) throw new UpstreamError(`上游返回 ${status}：${errorMessage(body)}`, status);
-	let json;
-	try {
-		json = JSON.parse(body);
-	} catch {
-		throw notJsonError(status, body, contentType);
-	}
-	if (json?.error) throw new UpstreamError(`上游报错：${errorMessage(JSON.stringify(json))}`);
+	const json = parseUpstreamJSON(status, body, contentType);
 	const list = Array.isArray(json) ? json : (json?.data ?? json?.models);
-	const ids = (Array.isArray(list) ? list : [])
-		.map(item => (typeof item === "string" ? item : (item?.id ?? item?.name)))
-		.filter(id => typeof id === "string" && id !== "")
-		.map(id => id.replace(/^models\//, ""));
-	return [...new Set(ids)].sort().slice(0, MAX_MODELS);
+	const seen = new Map();
+	for (const item of Array.isArray(list) ? list : []) {
+		const rawId = typeof item === "string" ? item : (item?.id ?? item?.name);
+		if (typeof rawId !== "string" || !rawId) continue;
+		const id = rawId.replace(/^models\//, "");
+		const thinking = extractModelThinking(item);
+		if (!seen.has(id) || (thinking && !seen.get(id))) seen.set(id, thinking);
+	}
+	const models = [...seen.keys()].sort().slice(0, MAX_MODELS);
+	const meta = {};
+	for (const id of models) {
+		const info = seen.get(id);
+		if (info) meta[id] = info;
+	}
+	return { models, meta };
 }
 
 /**
- * 向服务商要一份可用的模型列表。
+ * 向服务商要一份可用的模型列表及附带的思考能力元数据。
  * @param {{format:string,provider:string,baseURL:string,key:string,policy?:string}} source 对话配置，或画图的配置加上 format: "openai" 和 policy
  * @param {{timeout?:number}} [options] 超时（秒）
- * @returns {Promise<string[]>} 模型名
+ * @returns {Promise<{models:string[],meta:Record<string,{levels?:string[],thinking?:boolean}>}>} 模型名与能力元数据
  * @throws {UpstreamError} 网络失败、非 2xx、返回里没有模型信息时，message 是可直接给用户看的中文
  */
 export async function listModels(source, { timeout = 15 } = {}) {

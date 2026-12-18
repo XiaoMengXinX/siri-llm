@@ -6,7 +6,7 @@
 
 - 使用Node.js 22.2以上运行本地面板。先执行`npm ci`，再执行`npm run dev`，访问<http://localhost:5191/>。预览数据在内存中，使用示例配置。
 - 修改`src/`里的源码。面板脚本通过函数源码内嵌，`web-client.mjs`和`web-glass.mjs`中的浏览器函数要保持自包含，遵守`web-page.mjs`的CSP。
-- 新增设置时同步检查`arguments.mjs`、`settings-rules.mjs`、面板、四种代理配置及使用说明。按改动选择相关的Node测试，如`node --test test/actions.test.mjs test/session.test.mjs`。
+- 新增设置时同步检查`arguments.mjs`、`settings-rules.mjs`、面板、五种代理配置及使用说明。按改动选择相关的Node测试，如`node --test test/actions.test.mjs test/session.test.mjs`。
 - 发布前执行下方命令，检查生成的订阅地址和`dist/`差异。订阅直接读取main分支的成品，推送前确认发布范围。设备日志、密钥和本地诊断脚本留在工作区外。
 
 ```sh
