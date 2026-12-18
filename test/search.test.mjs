@@ -16,7 +16,6 @@ const request = cfg => {
 	return { ...req, body: JSON.parse(req.body) };
 };
 const parse = json => parseResponse(200, JSON.stringify(json), "application/json");
-const ref = { type: "url_citation", url_citation: { index: 0, title: "来源", url: "https://example.org/" } };
 const annotation = { type: "url_citation", title: "来源", url: "https://example.org/" };
 const message = { type: "message", content: [{ type: "output_text", text: "最新消息", annotations: [annotation] }] };
 
@@ -65,7 +64,10 @@ test("Gemini 联网标记与画图互斥，由主流程按意图切换；原生�
 test("识屏只在确有 Responses 联网配置时切协议，DeepSeek 和普通中转保持兼容", () => {
 	const relay = config("relay", { RelayURL: "https://example.org/v1/chat/completions", RelayModel: "m" });
 	assert.equal(screenConfig(relay).format, "responses");
-	assert.equal(screenConfig(relay).body.tool_choice, "required");
+	const screen = screenConfig(relay);
+	const tool = { name: "extract_calendar_event", parameters: { type: "object" } };
+	assert.equal(JSON.parse(buildRequest(screen, "", messages, { tools: [tool], requireTool: true }).body).tool_choice, "required");
+	assert.equal(JSON.parse(buildRequest(screen, "", messages).body).tool_choice, undefined);
 	assert.equal(screenConfig(relay).serverTools, undefined);
 	const relayOff = config("relay", { RelayURL: "https://example.org/v1/chat/completions", RelayModel: "m", WebSearch: "0" });
 	assert.equal(screenConfig(relayOff).format, "openai");
@@ -126,4 +128,19 @@ test("绘图请求提前超时时标明所处阶段、代理和请求时限，�
 	await assert.rejects(generateImage(image, "ink", { timeout: 55 }), /图片生成超时.*Surge.*55 秒/);
 	assert.equal(seen.length, 1);
 	assert.equal(seen[0].url, "https://example.org/v1/images/generations");
+});
+
+test("自定义工具按名称合并，保留搜索参数和客户端工具定义", () => {
+	const tools = [{ type: "web_search", search_context_size: "low" }, { type: "function", name: "generate_image" }];
+	const cfg = config("custom:demo", { CustomIds: "demo", Custom_demo_Format: "responses", Custom_demo_URL: "https://example.org/v1", Custom_demo_Model: "m", Custom_demo_Body: JSON.stringify({ tools }) });
+	const { body } = request(cfg);
+	assert.deepEqual(body.tools.map(t => t.type), ["web_search", "function"]);
+	assert.equal(body.tools[0].search_context_size, "low");
+	assert.deepEqual(body.tools[1].parameters, IMAGE_TOOL.parameters);
+});
+
+test("只有搜索执行记录也能识别联网，工具声明和普通网址不算", () => {
+	const message = { type: "message", content: "https://example.org" };
+	assert.equal(parse({ output: [{ type: "web_search_call", status: "completed" }, message] }).searched, true);
+	assert.ok(!parse({ tools: [{ type: "web_search" }], output: [message] }).searched);
 });

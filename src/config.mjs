@@ -236,16 +236,15 @@ export function resolveConfig(args) {
 	const mergedBody = customId ? { ...thinkingBody, ...resolved.body } : { ...resolved.body, ...thinkingBody };
 	const base = Object.keys(mergedBody).length > 0 ? { ...resolved, body: mergedBody } : resolved;
 
-	const searchOptions = { x: text("XSearch") === "1", readURL: text("ReadURL") !== "0" };
-	let search = (args.WebSearch ?? TOOL_DEFAULTS.WebSearch) === "1" ? resolveServerTools(base, searchOptions) : null;
-	let searchConfig = null;
-	if (!search && (args.WebSearch ?? TOOL_DEFAULTS.WebSearch) === "1" && base.format === "openai" && base.provider !== "deepseek") {
+	const webSearch = (args.WebSearch ?? TOOL_DEFAULTS.WebSearch) === "1";
+	let searchConfig;
+	if (webSearch && base.format === "openai" && base.provider !== "deepseek") {
+		// 只在联网或识屏时将兼容中转切到 Responses。
 		const { reasoning_effort, ...body } = base.body ?? {};
 		if (reasoning_effort && !body.reasoning) body.reasoning = { effort: reasoning_effort };
-		const converted = { ...base, format: "responses", baseURL: base.baseURL.replace(/\/chat\/completions\/?$/, ""), body };
-		search = resolveServerTools(converted, searchOptions);
-		if (search) searchConfig = converted;
+		searchConfig = { format: "responses", baseURL: base.baseURL.replace(/\/chat\/completions\/?$/, ""), body };
 	}
+	const search = webSearch && resolveServerTools(searchConfig ?? base, { x: text("XSearch") === "1", readURL: text("ReadURL") !== "0" });
 	const image = resolveImageConfig(args);
 	const maxTokens = Number.parseInt(text("MaxTokens"), 10);
 	return {

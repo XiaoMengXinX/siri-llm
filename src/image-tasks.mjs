@@ -1,6 +1,6 @@
 import { secondsLeft } from "./budget.mjs";
 import { Storage, fetch, wait } from "./deps.mjs";
-import { buildImageRequest, readImageResult, parseImageResponse } from "./image.mjs";
+import { buildImageRequest, imageResult, readImageResult } from "./image.mjs";
 import { UpstreamError, apiRoot } from "./llm.mjs";
 
 const KEY = "SiriLLMImageTasks";
@@ -25,7 +25,7 @@ const protocols = {
 			if (!validId(data?.task_id)) throw new UpstreamError("异步绘图没有返回有效任务号。");
 			const id = data.task_id;
 			if (data.status === "failed") return { id, status: "failed" };
-			if (data.status === "completed") return { id, status: "completed", result: parseImageResponse(200, JSON.stringify(data.result ?? {})) };
+			if (data.status === "completed") return { id, status: "completed", result: imageResult(data.result) };
 			if (!["processing", "pending", "queued"].includes(data.status)) throw new UpstreamError("无法识别绘图任务状态。");
 			return { id, status: "processing" };
 		},

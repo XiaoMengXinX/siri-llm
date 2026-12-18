@@ -46,7 +46,7 @@ test("state：值来自模块参数，密钥只给「有没有填」和遮住的
 	assert.ok(!JSON.stringify(view).includes("1234567890abcdef"), "密钥不会出现在响应里");
 	assert.ok(!JSON.stringify(view).includes('"short"'));
 	assert.deepEqual(view.saved, []);
-	assert.deepEqual(view.limits, { timeout: TIMEOUT, custom: 20 });
+	assert.deepEqual(view.limits, { timeout: TIMEOUT, custom: 20, imageBytes: 9000000 });
 	assert.deepEqual(view.builtin, { plain: defaultSystemPrompt(false), draw: defaultSystemPrompt(true), compose: DEFAULT_COMPOSE_PROMPT, vision: DEFAULT_VISION_PROMPT });
 	assert.equal(view.values.ComposePrompt, "", "创作提示词默认留空，用内置的");
 	assert.notEqual(view.builtin.plain, view.builtin.draw);
@@ -245,7 +245,7 @@ test("test：不写问题就问「只回复：pong」；问题太长会截断；
 	assert.equal(asked[2].length, 2000);
 });
 
-test("test：开启联网搜索时带上 serverTools，并返回来源条数", async t => {
+test("test：开启联网搜索时带上 serverTools，并返回来源链接", async t => {
 	const up = await startUpstream((req, res) => {
 		reply(res, {
 			output: [
@@ -262,7 +262,8 @@ test("test：开启联网搜索时带上 serverTools，并返回来源条数", a
 	const res = await api("test", { prompt: "东京今天天气" });
 	assert.equal(res.ok, true);
 	assert.equal(res.reply, "东京今天小雨 6°C。");
-	assert.equal(res.sources, 1);
+	assert.equal(res.searched, true);
+	assert.deepEqual(res.sources, [{ title: "天气预报", url: "https://example.com/wx" }]);
 	assert.equal(up.requests[0].url, "/v1/responses");
 	assert.deepEqual(up.requests[0].body.tools, [{ type: "web_search" }]);
 });

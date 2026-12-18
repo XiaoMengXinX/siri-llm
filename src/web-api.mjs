@@ -8,10 +8,10 @@ import { TIMEOUT, defaultSystemPrompt, maskKey, resolveConfig, resolveImageConfi
 import { USER_AGENT } from "./constants.mjs";
 import { CUSTOM_FIELDS, FORMATS, MAX_CUSTOM, TEMPLATES, customName, parseIds, parseProviderId } from "./custom.mjs";
 import { describeFeatures } from "./features.mjs";
-import { generateImage, inspectImage } from "./image.mjs";
+import { generateImage, inspectImage, MAX_IMAGE_BYTES } from "./image.mjs";
 import { imageTasks, pendingText, runImageTask } from "./image-tasks.mjs";
 import { failureText } from "./llm.mjs";
-import { isChatModel, listModelsWithMeta } from "./models.mjs";
+import { isChatModel, listModels } from "./models.mjs";
 import { describeEntry, describeTest } from "./panel.mjs";
 import { DEFAULT_PROVIDER, PROVIDERS, resolveProviderName } from "./providers.mjs";
 import { clearSettings, loadArgs, readSettings, saveSettings } from "./settings.mjs";
@@ -52,7 +52,6 @@ export class ApiError extends Error {
 const plain = text => text.replace(/\uff08[A-Za-z]+\uff09/g, "");
 
 /** 每个参数的默认值（来自模块参数表） */
-const DEFAULTS = Object.fromEntries(ARGUMENTS.map(({ name, value }) => [name, value]));
 /** 存密钥的那些参数：值不会出现在任何响应里 */
 const SECRET_NAMES = new Set(Object.values(PROVIDERS).map(({ arg }) => `${arg}Key`));
 
@@ -86,6 +85,7 @@ function summarize(cfg, image) {
 export function buildView() {
 	const args = loadArgs();
 	const cfg = resolveConfig(args);
+	const image = cfg.ok ? cfg.image : resolveImageConfig(args);
 	const features = describeFeatures(args);
 	const state = readState();
 	const values = {};
@@ -106,8 +106,8 @@ export function buildView() {
 	values.RelayFormat = format === "claude" ? "anthropic" : format || "openai";
 	// 开关统一成 1 / 0（接管项没填、填空都是打开；联网搜索只有填 1 才是打开）
 	for (const item of features) values[item.arg] = item.enabled ? "1" : "0";
-	values.WebSearch = (args.WebSearch ?? DEFAULTS.WebSearch) === "1" ? "1" : "0";
-	values.SiriActions = (args.SiriActions ?? DEFAULTS.SiriActions) === "1" ? "1" : "0";
+	values.WebSearch = values.WebSearch === "1" ? "1" : "0";
+	values.SiriActions = values.SiriActions === "1" ? "1" : "0";
 	// 自定义服务商：编号清单和每一份的设置；密钥和上面一样，只给「有没有填」和遮住的样子
 	const customIds = parseIds(args.CustomIds);
 	values.CustomIds = customIds.join(",");
@@ -144,7 +144,7 @@ export function buildView() {
 		actionPrompts: ACTION_PROMPTS,
 		actionTemplates: ACTION_TEMPLATES,
 		builtin: { plain: defaultSystemPrompt(false), draw: defaultSystemPrompt(true), compose: DEFAULT_COMPOSE_PROMPT, vision: DEFAULT_VISION_PROMPT },
-		limits: { timeout: TIMEOUT, custom: MAX_CUSTOM },
+		limits: { timeout: TIMEOUT, custom: MAX_CUSTOM, imageBytes: MAX_IMAGE_BYTES },
 		defaults: { userAgent: USER_AGENT },
 		formats: FORMATS,
 		customFields: CUSTOM_FIELDS,
@@ -152,9 +152,9 @@ export function buildView() {
 		thinkingCatalog: THINKING_CATALOG,
 		features,
 		stats,
-		imageTasks: imageTasks(resolveImageConfig(args)),
+		imageTasks: imageTasks(image),
 		history: records.map(describeEntry),
-		config: summarize(cfg, resolveImageConfig(args)),
+		config: summarize(cfg, image),
 		status: {
 			test: test ? describeTest(test) : "",
 			testOk: test ? test.ok : null,
@@ -219,9 +219,10 @@ async function test({ values, prompt }) {
 	const cfg = resolveConfig(draftArgs(values));
 	if (!cfg.ok) return { ok: false, error: plain(cfg.error) };
 	const text = typeof prompt === "string" ? prompt.trim().slice(0, 2000) : "";
-	const { reply, sources, ...result } = await testModel(cfg, { ...(text && { text }), timeout: Math.min(cfg.timeout, WAIT.test) });
+	const result = await testModel(cfg, { ...(text && { text }), timeout: Math.min(cfg.timeout, WAIT.test) });
 	recordTest(result);
-	return { ok: result.ok, label: cfg.label, model: cfg.model, ms: result.ms, ...(result.ok ? { reply, ...(sources && { sources }) } : { error: result.error }) };
+	const { provider, ...response } = result;
+	return { ...response, label: cfg.label };
 }
 
 /**
@@ -243,7 +244,7 @@ async function models({ values, target }) {
 		if (!source.ok) return { ok: false, error: plain(source.error) };
 	}
 	try {
-		const { models: all, meta } = await listModelsWithMeta(source, { timeout: WAIT.models });
+		const { models: all, meta } = await listModels(source, { timeout: WAIT.models });
 		const extra = Object.keys(meta).length > 0 ? { meta } : {};
 		return target === "image" ? { ok: true, models: all, hidden: [], ...extra } : { ok: true, models: all.filter(isChatModel), hidden: all.filter(id => !isChatModel(id)), ...extra };
 	} catch (error) {

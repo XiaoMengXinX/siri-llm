@@ -6,7 +6,7 @@ import { FEATURE_NAMES, identifyFeature, isEnabled } from "./features.mjs";
 import { headerOf } from "./headers.mjs";
 import { IMAGE_TOOL, canEditImages, generateImage, publishImage, sourceImages } from "./image.mjs";
 import { imageTasks, isImageQuery, pendingText, runImageTask } from "./image-tasks.mjs";
-import { callModel, imageRejected, toolsRejected } from "./llm.mjs";
+import { callModel, failureText, imageRejected, toolsRejected } from "./llm.mjs";
 import { complete, log, setLogLevel } from "./log.mjs";
 import { notify } from "./notify.mjs";
 import { APP, FIX_HINT, PARAMS } from "./platform.mjs";
@@ -23,7 +23,6 @@ const FALLBACK_SITE = "https://m.qianwen.com/";
 /** 总共允许的时间用掉大半之后，剩下不足这么多秒就不再发起新的请求（画图、重试），直接说明原因 */
 const MIN_SECONDS = 5;
 
-const reasonOf = error => error?.message ?? String(error);
 /** 把几行字拼成一段，空的行去掉 */
 const lines = (...parts) => parts.filter(Boolean).join("\n");
 /** 请求失败时显示给用户的回答（显示在 Siri 的回答里，或写作工具的正文里）。hint 是原因后面补充的一行建议 */
@@ -39,7 +38,7 @@ const ACTION = { chat: "对话", compose: "创作", vision: "视觉" };
  * @param {unknown} error 捕获到的错误
  * @returns {string} 一句话
  */
-const safeReason = error => (error instanceof SyntaxError ? "数据格式有误" : reasonOf(error).slice(0, 80));
+const safeReason = error => (error instanceof SyntaxError ? "数据格式有误" : failureText(error).slice(0, 80));
 
 /**
  * 这条请求没有用上你的模型、原样交给了千问：弹一条通知告诉你。
@@ -122,7 +121,7 @@ async function drawImage(cfg, messages, call, replyText, left) {
 		if (!bytes) return { ok: true, kind: "text", text: pendingText };
 		return { ok: true, kind: "image", text: caption, image: { ...publishImage(bytes), prompt } };
 	} catch (error) {
-		return fail(reasonOf(error));
+		return fail(failureText(error));
 	}
 }
 
@@ -140,7 +139,7 @@ async function compose(cfg, messages, started) {
 		const { body, refinements } = splitCompose(reply.text);
 		return body ? { ok: true, kind: "text", text: body, refinements } : { ...failure(cfg, "模型没有返回内容。"), refinements: BLANK_REFINEMENTS };
 	} catch (error) {
-		return { ...failure(cfg, reasonOf(error)), refinements: BLANK_REFINEMENTS };
+		return { ...failure(cfg, failureText(error)), refinements: BLANK_REFINEMENTS };
 	}
 }
 
@@ -159,7 +158,7 @@ async function see(cfg, messages, started) {
 		const text = reply.text.trim();
 		return text ? { ok: true, kind: "text", text, ...(reply.annotations && { annotations: reply.annotations }) } : failure(cfg, "模型没有返回内容。");
 	} catch (error) {
-		return failure(cfg, reasonOf(error), imageHint(error));
+		return failure(cfg, failureText(error), imageHint(error));
 	}
 }
 
@@ -191,7 +190,7 @@ async function converse(cfg, messages, started, action, args) {
 			if (!bytes) return { ok: true, kind: "text", text: pendingText };
 			return { ok: true, kind: "image", text: "这是刚才的图片。", image: { ...publishImage(bytes), prompt: "取回图片" } };
 		} catch (error) {
-			return failure(cfg, reasonOf(error));
+			return failure(cfg, failureText(error));
 		}
 	}
 	const left = () => secondsLeft(started, cfg.timeout);
@@ -226,7 +225,7 @@ async function converse(cfg, messages, started, action, args) {
 	try {
 		reply = await askModel(cfg, input, { tools: tools.length ? tools : undefined, serverTools, system, requireTool: extracting }, left);
 	} catch (error) {
-		return failure(cfg, reasonOf(error), imageHint(error));
+		return failure(cfg, failureText(error), imageHint(error));
 	}
 	if (action?.tool) {
 		try {
@@ -242,7 +241,7 @@ async function converse(cfg, messages, started, action, args) {
 			}
 			return fail("未提交系统操作。请补充具体信息，并确认模型支持工具调用。");
 		} catch (error) {
-			return failure(cfg, reasonOf(error));
+			return failure(cfg, failureText(error));
 		}
 	}
 	const drawCall = reply.toolCalls.find(item => item.name === IMAGE_TOOL.name);
@@ -253,7 +252,7 @@ async function converse(cfg, messages, started, action, args) {
 		try {
 			reply = await askModel(cfg, input, { serverTools: cfg.serverTools, system: isDefaultDrawPrompt ? defaultSystemPrompt(false) : undefined }, left);
 		} catch (error) {
-			return failure(cfg, reasonOf(error), imageHint(error));
+			return failure(cfg, failureText(error), imageHint(error));
 		}
 	}
 	const text = reply.text.trim();
@@ -385,7 +384,7 @@ export async function run() {
 
 		respond(buildBody({ mode, feature, contentKey, outcome, messages, continueUrl, session }));
 	} catch (error) {
-		log.error(reasonOf(error));
+		log.error(failureText(error));
 		// 已经交出响应之后才出的错，请求并没有放行，不用通知
 		if (!finished) notifyPassThrough("脚本出错，请求已交给千问", lines(`原因：${safeReason(error)}`, `详细情况看 ${APP} 的日志。`));
 		finish({});

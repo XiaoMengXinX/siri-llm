@@ -4,7 +4,6 @@ import { ENTRY_PATH, IMAGE_HOST, OAUTH_HOST, PATTERNS, SIRI_HOST } from "./const
 const NAME = "Siri 大模型";
 const AUTHOR = "baby";
 const HOMEPAGE = "https://github.com/XiaoMengXinX/siri-llm";
-const ICON = "https://raw.githubusercontent.com/XiaoMengXinX/siri-llm/main/icons/siri-llm.png";
 const HOSTS = [SIRI_HOST, OAUTH_HOST, IMAGE_HOST];
 /** iOS 设置里「千问 > 反馈与申诉」打开的地址，会直接跳到设置面板（Stash 磁贴点一下就到） */
 const ENTRY_URL = `https://${OAUTH_HOST}${ENTRY_PATH}`;
@@ -22,13 +21,13 @@ const WHAT = "把 Siri 的通用问答和画图改成用你自己的大模型，
 const MODELS = "支持 Grok / Claude / ChatGPT / Gemini / DeepSeek 和 OpenAI 兼容中转，设置面板里还能添加自己的服务商。";
 
 /** 脚本的地址：给了前缀就是网址，没给就是文件名（和模块放在同一个目录里用） */
-const scriptUrl = (scriptBase, version = "") => name => {
+const scriptUrl = (scriptBase, version) => name => {
 	const file = `SiriLLM.${name}.js`;
-	return scriptBase ? `${scriptBase.replace(/\/+$/, "")}/${file}?v=${version}` : file;
+	return scriptBase ? `${scriptBase.replace(/\/+$/, "")}/${file}?v=${encodeURIComponent(version)}` : file;
 };
 
-/** 图标地址：脚本前缀以 /dist 结尾才写，固定是仓库里的 icons/siri-llm.png；前缀不是这个形状（或没给）就没有图标 */
-const iconUrl = scriptBase => (/\/dist\/*$/.test(scriptBase) ? ICON : "");
+/** 图标地址：脚本前缀末尾的 /dist 换成 /icons/siri-llm.png；前缀不是这个形状（或没给）就没有图标 */
+const iconUrl = scriptBase => (/\/dist\/*$/.test(scriptBase) ? scriptBase.replace(/\/dist\/*$/, "/icons/siri-llm.png") : "");
 
 /**
  * 生成 Surge 模块（.sgmodule）的文本。
@@ -85,7 +84,7 @@ function loonArgument({ name, value, options, desc }) {
 
 /**
  * 生成 Loon 插件（.lpx）的文本。没有面板：Loon 没有能显示脚本内容的面板。
- * @param {{date:string,scriptBase?:string}} options date 是 YYYY-MM-DD HH:mm:ss；scriptBase 同 renderModule
+ * @param {{version:string,date:string,scriptBase?:string}} options date 是 YYYY-MM-DD HH:mm:ss；scriptBase 同 renderModule
  * @returns {string} 插件文件内容
  */
 export function renderLoon({ version, date, scriptBase = "" }) {
@@ -122,7 +121,7 @@ export function renderLoon({ version, date, scriptBase = "" }) {
 /**
  * 生成 Quantumult X 重写（.quanx.conf）的文本，给「远程重写」引用：只有规则和 hostname 行，不能带 [rewrite_local] / [mitm] 段头。没有参数、没有面板：设置都在网页设置面板里改。
  * 需要请求体的用 script-analyze-echo-response（它会等请求体），其余用 script-echo-response。
- * @param {{scriptBase?:string}} options scriptBase 同 renderModule
+ * @param {{version:string,scriptBase?:string}} options scriptBase 同 renderModule
  * @returns {string} 重写文件内容
  */
 export function renderQuanX({ version, scriptBase = "" }) {

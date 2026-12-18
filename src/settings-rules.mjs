@@ -92,7 +92,6 @@ const toggle = raw => {
 	return OFF.includes(text) ? ok("0") : fail("开关只能填 1（打开）或 0（关闭）。");
 };
 
-
 const prompt = label => raw => {
 	const value = raw
 		.replace(/\r\n?/g, "\n")

@@ -11,7 +11,7 @@ import { renderLoon, renderModule, renderQuanX, renderShadowrocket, renderStash 
  * 并且彼此对得上：拦截地址、主机名、超时、参数、脚本文件名。
  */
 const BASE = "https://raw.example.com/me/repo/main/dist";
-const ICON = "https://raw.githubusercontent.com/XiaoMengXinX/siri-llm/main/icons/siri-llm.png";
+const ICON = "https://raw.example.com/me/repo/main/icons/siri-llm.png";
 const options = { version: "1.2.3", date: "2026-11-05 03:12:00", scriptBase: BASE };
 const files = { Surge: renderModule(options), Loon: renderLoon(options), "Quantumult X": renderQuanX(options), Stash: renderStash(options), Shadowrocket: renderShadowrocket(options) };
 const HOSTS = [SIRI_HOST, OAUTH_HOST, IMAGE_HOST];
@@ -267,7 +267,7 @@ test("五个文件里的主机名一样、拦截地址都是 constants 里的那
 });
 
 test("脚本路径：不给网址前缀就是文件名；前缀末尾有斜杠也不会出现双斜杠", () => {
-	const local = { loon: renderLoon({ date: "d" }), quanx: renderQuanX({}), stash: renderStash({ version: "1", date: "d" }), shadowrocket: renderShadowrocket({ version: "1", date: "d" }) };
+	const local = { loon: renderLoon({ version: "1", date: "d" }), quanx: renderQuanX({ version: "1" }), stash: renderStash({ version: "1", date: "d" }), shadowrocket: renderShadowrocket({ version: "1", date: "d" }) };
 	for (const name of HOOKS) {
 		assert.ok(local.loon.includes(`script-path=SiriLLM.${name}.js,`), `Loon ${name}`);
 		assert.ok(local.quanx.includes(` SiriLLM.${name}.js\n`), `QX ${name}`);
@@ -275,13 +275,13 @@ test("脚本路径：不给网址前缀就是文件名；前缀末尾有斜杠�
 		assert.ok(local.shadowrocket.includes(`script-path=SiriLLM.${name}.js,`), `Shadowrocket ${name}`);
 	}
 	const slash = {
-		loon: renderLoon({ date: "d", scriptBase: `${BASE}/` }),
-		quanx: renderQuanX({ scriptBase: `${BASE}/` }),
+		loon: renderLoon({ version: "1", date: "d", scriptBase: `${BASE}/` }),
+		quanx: renderQuanX({ version: "1", scriptBase: `${BASE}/` }),
 		stash: renderStash({ version: "1", date: "d", scriptBase: `${BASE}/` }),
 		shadowrocket: renderShadowrocket({ version: "1", date: "d", scriptBase: `${BASE}/` }),
 	};
 	for (const [app, text] of Object.entries(slash)) {
-		assert.ok(text.includes(`${BASE}/SiriLLM.request.js`), app);
+		assert.ok(text.includes(`${BASE}/SiriLLM.request.js?v=1`), app);
 		assert.ok(!/[^:]\/\/SiriLLM/.test(text) && !text.includes("dist//"), `${app} 不能有双斜杠`);
 	}
 });
@@ -290,7 +290,7 @@ test("图标：脚本前缀以 /dist 结尾才写仓库的图标地址，其余�
 	const expected = { Surge: `#!icon = ${ICON}`, Loon: `#!icon=${ICON}`, Stash: `icon: '${ICON}'`, Shadowrocket: `#!icon=${ICON}` };
 	const render = scriptBase => ({
 		Surge: renderModule({ version: "1", date: "d", scriptBase }),
-		Loon: renderLoon({ date: "d", scriptBase }),
+		Loon: renderLoon({ version: "1", date: "d", scriptBase }),
 		Stash: renderStash({ version: "1", date: "d", scriptBase }),
 		Shadowrocket: renderShadowrocket({ version: "1", date: "d", scriptBase }),
 	});

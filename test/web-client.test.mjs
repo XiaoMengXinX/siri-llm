@@ -44,7 +44,7 @@ test("启动：先取一次状态（带令牌、不带 cookie），画出概览�
 	const panel = await openPanel({ args: { ...RELAY, RelayKey: secret } });
 	assert.deepEqual(panel.tabNames(), ["概览", "模型", "提示词", "接管", "设置"]);
 	assert.equal(panel.page(), "概览");
-	assert.deepEqual(panel.titles(), ["数据", "接管状态", "最近请求"]);
+	assert.deepEqual(panel.titles(), ["请求统计", "接管状态", "最近请求"]);
 	assert.equal(panel.app.querySelector("h1").textContent, "概览");
 	assert.equal(panel.calls.length, 1, "中转查不了余额，只发一次请求");
 	assert.deepEqual(panel.calls[0], { action: "state", url: "api/state", body: {}, headers: { "Content-Type": "application/json", "X-Siri-Token": "abc123" }, method: "POST", credentials: "omit" });
@@ -72,7 +72,6 @@ test("概览：顶部卡片是服务商、模型、状态徽章、密钥、设�
 	assert.equal(panel.hasHeroRow("余额"), false, "Grok 查不了余额");
 	assert.equal(panel.hasHeroRow("最近测试"), false, "还没测过");
 	assert.deepEqual(panel.pill(), { text: "运行中", tone: "good" });
-	assert.equal(panel.app.querySelector(".sub").textContent, "Grok · grok-4.7");
 });
 
 test("概览：没配好时顶部是红色的「未配置」和原因，右上角也是「未配置」；密钥那一行标红", async () => {
@@ -84,7 +83,7 @@ test("概览：没配好时顶部是红色的「未配置」和原因，右上�
 	assert.equal(panel.heroValue("密钥"), "未填写");
 	assert.ok(hero.findAll(element => element.hasClass("value") && element.hasClass("bad")).length > 0);
 	assert.deepEqual(panel.pill(), { text: "未配置", tone: "bad" });
-	assert.equal(panel.app.querySelector(".sub").textContent, "Claude · claude-sonnet-5-5");
+	assert.equal(hero.querySelector(".big").textContent, "claude-sonnet-5-5");
 });
 
 test("概览：自己搭的中转可以不填密钥，这一行写明「中转可以不填」，不标红", async () => {
@@ -93,21 +92,19 @@ test("概览：自己搭的中转可以不填密钥，这一行写明「中转�
 	assert.equal(panel.hero().querySelector(".badge").textContent, "已就绪");
 });
 
-test("概览：「数据」显示成功率（带进度条和颜色）、请求数、平均耗时；「最近请求」从新到旧，放行的标灰、失败的标红并带原因", async () => {
+test("概览：「请求统计」显示成功率（带进度条和颜色）、请求数、平均耗时；「最近请求」从新到旧，放行的标灰、失败的标红并带原因", async () => {
 	const panel = await openPanel({ args: GROK, seed: seedHistory });
 	const tiles = panel.tiles();
-	assert.deepEqual(Object.keys(tiles), ["成功率", "请求", "余额", "平均耗时"]);
+	assert.deepEqual(Object.keys(tiles), ["请求", "成功率", "平均耗时"]);
 	assert.equal(tiles["成功率"].value, "67%");
-	assert.equal(tiles["成功率"].note, "成功 2 次 · 失败 1 次");
+	assert.equal(tiles["成功率"].note, "2 成功 / 1 失败");
 	assert.equal(tiles["成功率"].meter.getAttribute("aria-label"), "成功率 67%");
 	const [track, fill] = tiles["成功率"].meter.findAll(element => element.tagName === "RECT");
 	assert.equal(track.getAttribute("width"), "100%");
 	assert.equal(fill.getAttribute("width"), "67%");
 	assert.ok(fill.hasClass("warn"), "60% 到 90% 之间是橙色");
 	assert.equal(tiles["请求"].value, "3");
-	assert.equal(tiles["请求"].note, "原样交给千问 1 次");
-	assert.equal(tiles["余额"].value, "—");
-	assert.equal(tiles["余额"].note, "这家服务商查不了");
+	assert.equal(tiles["请求"].note, "放行 1 次");
 	assert.equal(tiles["平均耗时"].value, "3.0 秒", "只算成功的：(2 秒 + 4 秒) ÷ 2");
 
 	const log = panel.log();
@@ -120,12 +117,11 @@ test("概览：「数据」显示成功率（带进度条和颜色）、请求�
 			["Siri 对话", "成功", "good"],
 		],
 	);
-	assert.match(log[0].detail, /^\d\d-\d\d \d\d:\d\d · 原样交给千问$/);
-	assert.match(log[1].detail, /^\d\d-\d\d \d\d:\d\d · 1\.0 秒 · grok-4\.7$/);
+	assert.match(log[0].detail, /^\d\d-\d\d \d\d:\d\d 原样交给千问$/);
+	assert.match(log[1].detail, /^\d\d-\d\d \d\d:\d\d 1\.0 秒 grok-4\.7$/);
 	assert.equal(log[1].error, "上游返回 429：请求太频繁");
-	assert.match(log[3].detail, /^\d\d-\d\d \d\d:\d\d · 2\.0 秒 · 168 字 · grok-4\.7$/);
+	assert.match(log[3].detail, /^\d\d-\d\d \d\d:\d\d 2\.0 秒 168 字 grok-4\.7$/);
 	assert.equal(log[2].error, "");
-	assert.equal(panel.section("最近请求").querySelector(".hint").textContent, "最近 4 条");
 });
 
 test("概览：成功率的颜色——90% 以上绿色、60% 以下红色；还没有请求时没有进度条", async () => {
@@ -140,9 +136,9 @@ test("概览：成功率的颜色——90% 以上绿色、60% 以下红色；还
 		const { meter, value, note } = panel.tiles()["成功率"];
 		return { value, note, tone: meter ? ["good", "warn", "bad"].find(name => meter.findAll(element => element.hasClass("fill"))[0].hasClass(name)) : null };
 	};
-	assert.deepEqual(await rate(9, 1), { value: "90%", note: "成功 9 次 · 失败 1 次", tone: "good" });
-	assert.deepEqual(await rate(1, 1), { value: "50%", note: "成功 1 次 · 失败 1 次", tone: "bad" });
-	assert.deepEqual(await rate(0, 0), { value: "—", note: "还没有请求", tone: null });
+	assert.deepEqual(await rate(9, 1), { value: "90%", note: "9 成功 / 1 失败", tone: "good" });
+	assert.deepEqual(await rate(1, 1), { value: "50%", note: "1 成功 / 1 失败", tone: "bad" });
+	assert.deepEqual(await rate(0, 0), { value: "—", note: "暂无请求", tone: null });
 });
 
 test("概览：请求记录里的文字（失败原因）当文字显示，不会被当成网页代码", async () => {
@@ -159,15 +155,14 @@ test("概览：绘图的请求在名字后面标「绘图」；没有记录时�
 	const empty = await openPanel({ args: GROK });
 	assert.equal(empty.log().length, 0);
 	assert.match(empty.section("最近请求").textContent, /还没有请求用 Siri、写作工具或视觉智能问一次，这里就会有记录。/);
-	assert.equal(empty.section("最近请求").querySelector(".hint"), null, "没有记录就没有「最近 N 条」");
 	assert.equal(
 		empty.section("最近请求").findAll(element => element.tagName === "BUTTON").length,
 		0,
 	);
 
 	const panel = await openPanel({ args: GROK, seed: () => recordRequest(record("chat", { kind: "image", ms: 8600, chars: 0 })) });
-	assert.equal(panel.log()[0].title, "Siri 对话 · 绘图");
-	assert.match(panel.log()[0].detail, /^\d\d-\d\d \d\d:\d\d · 8\.6 秒 · grok-4\.7$/);
+	assert.equal(panel.log()[0].title, "Siri 对话 / 绘图");
+	assert.match(panel.log()[0].detail, /^\d\d-\d\d \d\d:\d\d 8\.6 秒 grok-4\.7$/);
 });
 
 test("概览：「最近请求」只列最近的 8 条（记录里最多存 20 条）", async () => {
@@ -181,7 +176,6 @@ test("概览：「最近请求」只列最近的 8 条（记录里最多存 20 �
 	assert.equal(log.length, 8);
 	assert.match(log[0].detail, /25 字/, "最新的在最上面");
 	assert.match(log[7].detail, /18 字/);
-	assert.equal(panel.section("最近请求").querySelector(".hint").textContent, "最近 8 条");
 	assert.equal(panel.tiles()["请求"].value, "25", "「请求」是累计次数，不受记录条数限制");
 });
 
@@ -211,8 +205,8 @@ test("概览：顶部的「测试连接」用默认问题测一次，转圈时�
 	await panel.settle();
 	assert.deepEqual(panel.calls.find(call => call.action === "test").body, { values: {}, prompt: "" });
 	assert.equal(panel.hero().querySelector(".reply").textContent, "pong");
-	assert.match(panel.hero().querySelector(".meta").textContent,/^成功 · \d+\.\d 秒 · 中转 · m1$/);
-	assert.match(panel.heroValue("最近测试"), /^成功 · \d\d-\d\d \d\d:\d\d · \d+\.\d 秒$/);
+	assert.match(panel.hero().querySelector(".meta").textContent,/^成功 \/ 未收到联网记录 \/ \d+\.\d 秒 \/ 中转 \/ m1$/);
+	assert.match(panel.heroValue("最近测试"), /^成功 \/ \d\d-\d\d \d\d:\d\d \/ \d+\.\d 秒$/);
 	assert.equal(panel.button("测试连接").disabled, false);
 	panel.button("模型设置").click();
 	assert.equal(panel.page(), "模型");
@@ -266,7 +260,7 @@ test("清除统计：顶部卡片里显示着的测试结果也一起清掉", as
 	assert.equal(panel.hasHeroRow("最近测试"), false);
 });
 
-test("余额：DeepSeek 打开页面就自动查一次，点「刷新」再查（查的时候显示「查询中」）；「数据」里的余额同步；其余服务商没有这一行，也不查", async t => {
+test("余额：DeepSeek 打开页面就自动查一次，点「刷新」再查（查的时候显示「查询中」）；其余服务商没有这一行，也不查", async t => {
 	const up = await startFakeProvider({ other: () => ({ body: { is_available: true, balance_infos: [{ currency: "CNY", total_balance: "88.80" }] } }) });
 	surge.route = url => url.replace("https://api.deepseek.com", up.url);
 	t.after(async () => {
@@ -280,8 +274,6 @@ test("余额：DeepSeek 打开页面就自动查一次，点「刷新」再查�
 		"打开后自动查余额",
 	);
 	assert.equal(panel.heroValue("余额"), "¥88.80");
-	assert.equal(panel.tiles()["余额"].value, "¥88.80");
-	assert.equal(panel.tiles()["余额"].note, "在上面可以刷新");
 	assert.equal(panel.heroValue("设置页账号名"), "deepseek-flash · ¥88.80");
 
 	panel.button("刷新").click();
@@ -307,12 +299,12 @@ test("对话模型：中转多出「地址」「接口格式」；换服务商�
 	assert.equal(panel.input("对话模型", "地址").value, "http://127.0.0.1:1/v1");
 	assert.equal(panel.input("对话模型", "模型").value, "m1");
 	assert.equal(panel.input("对话模型", "模型").attrs.placeholder, "必填");
-	assert.deepEqual(pressed(panel, "对话模型"), ["OpenAI"]);
+	assert.equal(panel.value("对话模型", "接口格式"), "OpenAI");
 
-	panel.cardButton("对话模型", "Claude").click();
-	assert.deepEqual(pressed(panel, "对话模型"), ["Claude"]);
+	panel.choose(panel.select("对话模型", "接口格式"), "anthropic");
+	assert.equal(panel.value("对话模型", "接口格式"), "Claude");
 	assert.equal(panel.barCount(), "1 项未保存");
-	panel.cardButton("对话模型", "OpenAI").click();
+	panel.choose(panel.select("对话模型", "接口格式"), "openai");
 	assert.equal(panel.barShown(), false, "改回原值，不再算修改");
 
 	panel.choose(panel.select("对话模型", "服务商"), "grok");
@@ -352,7 +344,6 @@ test("编辑和保存：只把改过的项交给保存；改回原值就不算�
 	assert.equal(panel.barShown(), false);
 	assert.equal(panel.toast().textContent, "已保存");
 	assert.ok(panel.toast().hasClass("show") && !panel.toast().hasClass("bad"));
-	assert.equal(panel.app.querySelector(".sub").textContent, "Grok · grok-3");
 	assert.equal(panel.hero().querySelector(".big").textContent, "grok-3");
 	assert.equal(panel.input("通用", "最多等待（秒）").value, "90");
 	assert.match(panel.section("维护").querySelector(".foot").textContent, /面板里保存了 2 项设置/);
@@ -449,7 +440,7 @@ test("测试连接：把草稿和问题交给 Surge，等待时按钮禁用并�
 	assert.equal(panel.cardButton("测试连接", "发送测试").disabled, false);
 	const result = panel.section("测试连接").querySelector(".result");
 	assert.ok(result.hasClass("good"));
-	assert.match(result.querySelector(".meta").textContent, /^成功 · \d+\.\d 秒 · 中转 · draft-model$/);
+	assert.match(result.querySelector(".meta").textContent, /^成功 \/ 未收到联网记录 \/ \d+\.\d 秒 \/ 中转 \/ draft-model$/);
 	assert.equal(result.querySelector(".reply").textContent, "测试回答 <b>粗体</b><script>1</script>", "模型的回答原样当文字显示");
 	assert.equal(panel.count("B"), 0);
 	assert.equal(panel.count("SCRIPT"), 0);
@@ -467,10 +458,10 @@ test("测试连接：失败时显示红色的原因，「最近测试」也标�
 	await panel.settle();
 	let result = panel.section("测试连接").querySelector(".result");
 	assert.ok(result.hasClass("bad"));
-	assert.match(result.querySelector(".meta").textContent, /^失败 · \d+\.\d 秒 · 中转 · m1$/);
+	assert.match(result.querySelector(".meta").textContent, /^失败 \/ \d+\.\d 秒 \/ 中转 \/ m1$/);
 	assert.match(result.querySelector(".reply").textContent, /上游返回 401：密钥无效 <img src=x>/);
 	assert.equal(panel.count("IMG"), 0);
-	assert.match(panel.heroValue("最近测试"), /^失败 · .* · 上游返回 401/);
+	assert.match(panel.heroValue("最近测试"), /^失败 \/ .* \/ 上游返回 401/);
 
 	panel.choose(panel.select("对话模型", "服务商"), "claude");
 	panel.cardButton("测试连接", "发送测试").click();
@@ -579,7 +570,7 @@ test("测试绘图：交出草稿和描述，显示图片（data 地址）、格
 	assert.equal(up.requests[0].body.model, "img-draft", "画图用的是还没保存的草稿");
 	const result = panel.section("绘图").querySelector(".result");
 	assert.ok(result.hasClass("good"));
-	assert.match(result.querySelector(".meta").textContent, /^成功 · \d+\.\d 秒 · 中转 · img-draft · 640×480 · 2 KB$/);
+	assert.match(result.querySelector(".meta").textContent, /^成功 \/ \d+\.\d 秒 \/ 中转 \/ img-draft \/ 640×480 \/ 2 KB$/);
 	assert.equal(result.querySelector("img").attrs.src, `data:image/png;base64,${bytesToBase64(png)}`);
 
 	panel.type(panel.area("绘图"), "boom");
@@ -593,14 +584,14 @@ test("测试绘图：交出草稿和描述，显示图片（data 地址）、格
 
 // ---------- 提示词页 ----------
 
-test("提示词：通用与系统操作提示词折叠着，只显示「使用内置」还是「自定义」；点开才看到内容；点标题或按回车 / 空格展开收起", async () => {
+test("提示词：默认折叠，只显示「使用内置」还是「自定义」；点开才看到内容；点标题或按回车 / 空格展开收起", async () => {
 	const panel = await openPanel({ args: { ...GROK, ComposePrompt: "模块里的创作提示词" } });
 	panel.go("提示词");
 	assert.deepEqual(panel.titles(), ["Siri 对话提示词", "写作工具提示词", "视觉智能提示词", "日历提示词", "日历识屏提示词", "提醒事项提示词", "备忘录提示词", "日历指令", "提醒事项指令", "备忘录指令"]);
-	const summary = title => [panel.section(title).querySelector(".hint").textContent, panel.section(title).querySelector(".badge").textContent, panel.section(title).querySelector(".card-head").getAttribute("aria-expanded")];
-	assert.deepEqual(summary("Siri 对话提示词"), ["使用内置", "内置", "false"]);
-	assert.deepEqual(summary("写作工具提示词"), ["自定义 · 9 字", "自定义", "false"], "模块参数里填了，就是自定义");
-	assert.deepEqual(summary("视觉智能提示词"), ["使用内置", "内置", "false"]);
+	const summary = title => [panel.section(title).querySelector(".hint")?.textContent, panel.section(title).querySelector(".badge").textContent, panel.section(title).querySelector(".card-head").getAttribute("aria-expanded")];
+	assert.deepEqual(summary("Siri 对话提示词"), [undefined, "内置", "false"]);
+	assert.deepEqual(summary("写作工具提示词"), ["9 字", "自定义", "false"], "模块参数里填了，就是自定义");
+	assert.deepEqual(summary("视觉智能提示词"), [undefined, "内置", "false"]);
 	assert.equal(panel.app.findAll(element => element.tagName === "TEXTAREA").length, 0, "折叠着不画内容");
 
 	panel.section("Siri 对话提示词").querySelector(".card-head").click();
@@ -639,7 +630,9 @@ test("Siri 对话提示词：默认是内置（只读）；切到自定义，直
 	assert.deepEqual(panel.calls.find(call => call.action === "save").body, { set: { SystemPrompt: '你是"小助手"\n回答要短' } });
 	assert.deepEqual(pressed(panel, "Siri 对话提示词"), ["自定义"], "保存后有自定义内容，还是自定义");
 	assert.equal(panel.area("Siri 对话提示词").value, '你是"小助手"\n回答要短');
-	assert.equal(panel.section("Siri 对话提示词").querySelector(".hint").textContent, "自定义 · 12 字");
+	panel.section("Siri 对话提示词").querySelector(".card-head").click();
+	assert.equal(panel.section("Siri 对话提示词").querySelector(".hint").textContent, "12 字");
+	panel.expand("Siri 对话提示词");
 
 	panel.cardButton("Siri 对话提示词", "内置").click();
 	assert.equal(panel.area("Siri 对话提示词").value, builtin);
@@ -724,13 +717,13 @@ test("接管：四类请求各一张卡片，默认全开；每张写明识别�
 	const panel = await openPanel({ args: GROK });
 	panel.go("接管");
 	assert.deepEqual(panel.titles(), ["视觉智能", "写作工具", "Siri 对话", "设置页账号名"]);
-	assert.match(panel.app.querySelector(".intro").textContent, /这里决定哪些请求交给你的模型。.*User-Agent.*默认全部打开，改完要点「保存」。/);
+	assert.match(panel.app.querySelector(".intro").textContent, /选择交给当前模型的请求。关闭后由千问处理。/);
 	for (const item of describeFeatures({})) {
 		assert.equal(panel.isOn(item.name), true, item.name);
 		const card = panel.section(item.name);
 		assert.equal(card.querySelector(".hint").textContent, `识别：${item.basis}`);
 		assert.deepEqual(
-			card.querySelector(".explain").findAll(element => element.tagName === "P").map(element => element.textContent),
+			[card.querySelector("summary").textContent, ...card.findAll(element => element.hasClass("state")).map(element => element.textContent)],
 			[item.summary, item.on, item.off],
 		);
 		assert.deepEqual(panel.activeNote(item.name), [item.on], "打开着，高亮「打开：…」那一句");
@@ -786,62 +779,6 @@ test("接管：点开关只改草稿（栏里多一项）；再点回去就不�
 	await panel.settle();
 	assert.equal(readSettings().EnableChat, "1", "重新打开，保存的是 1");
 	assert.deepEqual(panel.pill(), { text: "部分已关闭", tone: "warn" });
-});
-
-test("联网搜索：内置 Grok / OpenAI / Gemini / DeepSeek 分别显示对应提示与互斥关系；OpenAI Chat 中转不显示", async () => {
-	const grok = await openPanel({ args: { ...GROK, ImageProvider: "grok" } });
-	grok.go("模型");
-	assert.ok(grok.titles().includes("联网搜索"), "内置 Grok 走 Responses 显示联网搜索");
-	assert.equal(grok.section("联网搜索").querySelector(".hint").textContent, "使用 Grok 原生 web_search");
-	assert.deepEqual(grok.activeNote("联网搜索"), ["打开：可与画图同时使用。"]);
-
-	const panel = await openPanel({ args: { Provider: "deepseek", DeepSeekKey: "sk-ds-1234567890abcdef", WebSearch: "0", ImageProvider: "grok", GrokKey: "xai-abcdefghijkl" } });
-	assert.equal(panel.isOn("联网搜索"), false, "模块参数填 0 时关着");
-	assert.deepEqual(panel.activeNote("联网搜索"), ["关闭：只用模型自己的知识回答。"]);
-	assert.equal(panel.section("联网搜索").querySelector(".hint").textContent, "只有 deepseek-flash 支持");
-	assert.ok(!panel.section("绘图").querySelector(".foot").textContent.includes("联网搜索"));
-
-	const calls = panel.calls.length;
-	panel.toggle("联网搜索");
-	assert.equal(panel.isOn("联网搜索"), true);
-	assert.deepEqual(panel.activeNote("联网搜索"), ["打开：与画图自动切换（画图或改图时暂停联网）。"]);
-	assert.match(panel.section("绘图").querySelector(".foot").textContent, /画图或改图时自动切到画图/);
-	assert.equal(panel.barCount(), "1 项未保存");
-	assert.equal(panel.calls.length, calls, "点开关不发请求");
-	panel.toggle("联网搜索");
-	assert.equal(panel.barShown(), false, "改回原值，不再算修改");
-
-	panel.toggle("联网搜索");
-	panel.button("保存").click();
-	await panel.settle();
-	assert.deepEqual(panel.calls.find(call => call.action === "save").body, { set: { WebSearch: "1" } });
-	assert.deepEqual(readSettings(), { WebSearch: "1" });
-	assert.equal(panel.isOn("联网搜索"), true);
-
-	panel.choose(panel.select("对话模型", "服务商"), "gemini");
-	assert.equal(panel.section("联网搜索").querySelector(".hint").textContent, "使用 Gemini 原生 Google 搜索");
-	assert.deepEqual(panel.activeNote("联网搜索"), ["打开：与画图自动切换（画图或改图时暂停联网）。"]);
-
-	panel.choose(panel.select("对话模型", "服务商"), "relay");
-	assert.ok(panel.titles().includes("联网搜索"), "切到 OpenAI Chat 中转时仍保留联网与系统操作入口");
-	assert.equal(panel.section("联网搜索").querySelector(".hint").textContent, "当前格式可能不支持联网搜索");
-});
-
-test("联网搜索：中转切到 Responses / Claude 时显示卡片，Responses 可与画图共存、Claude 格式下的 Gemini 与画图互斥", async () => {
-	const panel = await openPanel({ args: { Provider: "relay", RelayURL: "https://example.com/v1", RelayModel: "gpt-6.2-sol", RelayFormat: "openai", ImageProvider: "relay", ImageModel: "gpt-image-2" } });
-	panel.go("模型");
-	assert.ok(panel.titles().includes("联网搜索"), "OpenAI Chat 格式也保留联网与系统操作入口");
-
-	panel.button("Responses").click();
-	assert.ok(panel.titles().includes("联网搜索"), "切到 Responses 显示联网搜索");
-	assert.deepEqual(panel.activeNote("联网搜索"), ["打开：可与画图同时使用。"]);
-	assert.ok(!panel.section("绘图").querySelector(".foot").textContent.includes("自动切到画图"), "Responses 联网与画图可共存");
-
-	panel.button("Claude").click();
-	panel.type(panel.input("对话模型", "模型"), "gemini-4-hydrogen-high");
-	panel.go("模型");
-	assert.deepEqual(panel.activeNote("联网搜索"), ["打开：与画图自动切换（画图或改图时暂停联网）。"]);
-	assert.match(panel.section("绘图").querySelector(".foot").textContent, /画图或改图时自动切到画图/);
 });
 
 // ---------- 设置页 ----------
@@ -943,7 +880,7 @@ test("换页：草稿不会丢，标题和高亮的标签跟着变；只画当�
 	panel.go("模型");
 	assert.equal(panel.page(), "模型");
 	assert.equal(panel.app.querySelector("h1").textContent, "模型");
-	assert.deepEqual(panel.titles(), ["对话模型", "联网搜索", "测试连接", "绘图"]);
+	assert.deepEqual(panel.titles(), ["对话模型", "模型工具", "测试连接", "绘图"]);
 	assert.equal(panel.barCount(), "1 项未保存", "草稿还在");
 	assert.equal(panel.tabNames().length, 5);
 
@@ -1022,6 +959,37 @@ test("等数据回来之前先显示「正在载入」，不是一片空白", as
 	assert.match(document.containers.app.textContent, /稍等一下/);
 });
 
+test("系统操作提示词和指令独立保存，实时预览可选段和校验错误，切回内置恢复默认", async () => {
+	const panel = await openPanel({ args: GROK });
+	panel.go("提示词");
+	const title = "日历指令";
+	for (const label of ["日历识屏提示词", title]) {
+		panel.expand(label);
+		panel.cardButton(label, "自定义").click();
+	}
+	panel.type(panel.area("日历识屏提示词"), "使用场馆原名");
+	const preview = () => panel.section(title).querySelector(".preview").textContent;
+	const input = panel.area(title);
+	const builtin = input.value;
+	const count = panel.calls.length;
+	panel.type(input, "添加{时间}");
+	assert.match(preview(), /请保留 \[reference\]/);
+	const custom = "安排{时间}[于{地点}]的[reference]";
+	panel.type(input, custom);
+	assert.equal(panel.area(title), input);
+	assert.match(preview(), /安排2027年1月3日下午3点于市图书馆的读书会/);
+	assert.match(preview(), /安排2027年1月3日下午3点的读书会/);
+	assert.equal(panel.calls.length, count);
+	panel.button("保存").click();
+	await panel.settle();
+	assert.deepEqual(readSettings(), { CalendarTemplate: custom, ScreenCalendarPrompt: "使用场馆原名" });
+	panel.cardButton(title, "内置").click();
+	panel.button("保存").click();
+	await panel.settle();
+	assert.equal(panel.area(title).value, builtin);
+	assert.deepEqual(readSettings(), { CalendarTemplate: "", ScreenCalendarPrompt: "使用场馆原名" });
+});
+
 test("思考强度：按对话和绘图模型动态切换下拉档位；接口返回能力优先；未知模型自动切换为手填输入框", async t => {
 	const up = await startFakeProvider({
 		other: req =>
@@ -1078,7 +1046,7 @@ test("思考强度：按对话和绘图模型动态切换下拉档位；接口�
 	// 3. Claude 格式「选择」拉取接口 capabilities.effort 后，实时覆盖未知模型并按接口档位渲染下拉
 	panel.choose(panel.select("对话模型", "服务商"), "relay");
 	panel.type(panel.input("对话模型", "地址"), `${up.url}/v1`);
-	panel.cardButton("对话模型", "Claude").click();
+	panel.choose(panel.select("对话模型", "接口格式"), "anthropic");
 	panel.cardButton("对话模型", "选择").click();
 	await panel.settle();
 	panel
@@ -1320,4 +1288,33 @@ test("异步绘图：面板切换协议、只提交、手动取回", async t => 
 	await panel.settle();
 	assert.equal(panel.section("绘图").querySelector("img").attrs.src, "data:image/png;base64," + bytesToBase64(png));
 	assert.deepEqual(up.requests.map(r => r.url), ["/v1/images/generations/async", "/v1/images/tasks/draw1"]);
+});
+
+test("切换中转协议时保留联网与系统操作开关，保存各自的设置", async () => {
+	const panel = await openPanel({ args: RELAY });
+	panel.go("模型");
+	panel.choose(panel.select("对话模型", "接口格式"), "responses");
+	panel.switchOf("联网搜索").click();
+	panel.choose(panel.select("对话模型", "接口格式"), "anthropic");
+	assert.equal(panel.switchOf("Siri 系统操作").getAttribute("aria-checked"), "true");
+	assert.equal(panel.switchOf("联网搜索").getAttribute("aria-checked"), "false");
+	panel.button("保存").click();
+	await panel.settle();
+	assert.deepEqual(readSettings(), { RelayFormat: "anthropic", WebSearch: "0" });
+});
+
+test("测试连接显示实际联网状态和可点击的结构化来源", async t => {
+	const up = await startFakeProvider({ chat: () => ({ body: { output: [
+		{ type: "web_search_call", status: "completed" },
+		{ type: "message", content: [{ type: "output_text", text: "天气晴朗", annotations: [{ type: "url_citation", title: "预报", url: "https://example.org/weather" }] }] },
+	] } }) });
+	t.after(() => up.close());
+	const panel = await openPanel({ args: { ...RELAY, RelayURL: up.url } });
+	panel.button("测试连接").click();
+	await panel.settle();
+	const result = panel.hero().querySelector(".result");
+	assert.match(result.querySelector(".meta").textContent, /已联网/);
+	const link = result.querySelector("a");
+	assert.equal(link.textContent, "预报");
+	assert.equal(link.getAttribute("href"), "https://example.org/weather");
 });

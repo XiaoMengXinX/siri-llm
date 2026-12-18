@@ -57,7 +57,7 @@ picture.logo img{width:100%;border-radius:inherit}
 .card{padding:0 var(--pad)}
 .card-head,.hero,.sheet-head{gap:12px;min-height:56px;padding:14px 0}
 .card-head:has(.link){padding:6px 0}
-.card-head+.list,.row+.row,details{border-top:.5px solid var(--line)}
+.card-head+.list,.row+.row,.list>.slot,.list>.slot+.row,details{border-top:.5px solid var(--line)}
 .row{position:relative;gap:12px;min-height:51px;padding:3px 0;width:100%;text-align:left}
 .value{text-align:right;min-width:0;flex:1}
 .label{flex:none;max-width:48%}

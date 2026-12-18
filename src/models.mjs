@@ -1,6 +1,6 @@
 import { fetch } from "./deps.mjs";
 import { headerOf } from "./headers.mjs";
-import { UpstreamError, apiRoot, errorMessage, failureText, notJsonError, requestHeaders } from "./llm.mjs";
+import { UpstreamError, apiRoot, failureText, parseUpstreamJSON, requestHeaders } from "./llm.mjs";
 import { extractModelThinking } from "./thinking.mjs";
 
 /** 最多返回多少个模型名（个别中转会列出上千个） */
@@ -40,15 +40,8 @@ export function buildModelsRequest(source) {
  * @returns {{models:string[],meta:Record<string,{levels?:string[],thinking?:boolean}>}} 模型名与能力元数据
  * @throws {UpstreamError} 状态码不是 2xx、内容不是 JSON、或上游返回了错误信息时
  */
-export function parseModelsWithMeta(status, body, contentType) {
-	if (status < 200 || status >= 300) throw new UpstreamError(`上游返回 ${status}：${errorMessage(body)}`, status);
-	let json;
-	try {
-		json = JSON.parse(body);
-	} catch {
-		throw notJsonError(status, body, contentType);
-	}
-	if (json?.error) throw new UpstreamError(`上游报错：${errorMessage(JSON.stringify(json))}`);
+export function parseModels(status, body, contentType) {
+	const json = parseUpstreamJSON(status, body, contentType);
 	const list = Array.isArray(json) ? json : (json?.data ?? json?.models);
 	const seen = new Map();
 	for (const item of Array.isArray(list) ? list : []) {
@@ -68,22 +61,13 @@ export function parseModelsWithMeta(status, body, contentType) {
 }
 
 /**
- * 从「列出模型」的返回里取出模型名：去重、按字母排序。
- * @param {number} status HTTP 状态码
- * @param {string} body 响应体文本
- * @param {string} [contentType] 响应的 Content-Type（只用在「内容是空的」的报错里）
- * @returns {string[]} 模型名
- */
-export const parseModels = (status, body, contentType) => parseModelsWithMeta(status, body, contentType).models;
-
-/**
  * 向服务商要一份可用的模型列表及附带的思考能力元数据。
  * @param {{format:string,provider:string,baseURL:string,key:string,policy?:string}} source 对话配置，或画图的配置加上 format: "openai" 和 policy
  * @param {{timeout?:number}} [options] 超时（秒）
  * @returns {Promise<{models:string[],meta:Record<string,{levels?:string[],thinking?:boolean}>}>} 模型名与能力元数据
  * @throws {UpstreamError} 网络失败、非 2xx、返回里没有模型信息时，message 是可直接给用户看的中文
  */
-export async function listModelsWithMeta(source, { timeout = 15 } = {}) {
+export async function listModels(source, { timeout = 15 } = {}) {
 	if (source.format === "azure") throw new UpstreamError("Azure OpenAI 没法列出部署，请直接填部署名称。");
 	const { url, headers } = buildModelsRequest(source);
 	let response;
@@ -92,13 +76,5 @@ export async function listModelsWithMeta(source, { timeout = 15 } = {}) {
 	} catch (error) {
 		throw new UpstreamError(`连不上模型服务：${failureText(error)}`);
 	}
-	return parseModelsWithMeta(response.status, typeof response.body === "string" ? response.body : "", headerOf(response.headers, "content-type"));
+	return parseModels(response.status, typeof response.body === "string" ? response.body : "", headerOf(response.headers, "content-type"));
 }
-
-/**
- * 向服务商要一份可用的模型列表。
- * @param {{format:string,provider:string,baseURL:string,key:string,policy?:string}} source 对话配置，或画图的配置加上 format: "openai" 和 policy
- * @param {{timeout?:number}} [options] 超时（秒）
- * @returns {Promise<string[]>} 模型名
- */
-export const listModels = async (source, options) => (await listModelsWithMeta(source, options)).models;

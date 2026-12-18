@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { openPanel } from "./panel-harness.mjs";
 import { test } from "node:test";
 import { surge } from "./surge-global.mjs";
 import { bytesToBase64 } from "../src/bytes.mjs";
@@ -255,8 +255,9 @@ test("publishImage：超过一块的大图分块存，上限那么大的图也�
 	assert.equal(loadImage(maxId).b64, bytesToBase64(max));
 });
 
-test("设置面板里写的图片大小上限，和代码里的一致", () => {
-	assert.ok(readFileSync(new URL("../src/web-client.mjs", import.meta.url), "utf8").includes(`图片要小于 ${MAX_IMAGE_BYTES / 1e6} MB`));
+test("绘图设置显示本地存储允许的最大图片大小", async () => {
+	const panel = await openPanel({ args: { ImageProvider: "openai" } });
+	assert.ok(panel.section("绘图").textContent.includes(`图片最大 ${MAX_IMAGE_BYTES / 1e6} MB`));
 });
 
 test("inspectImage：给出格式和尺寸；太大、认不出格式时抛出和发布图片时一样的说明，而且不存任何东西", () => {

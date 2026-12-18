@@ -2,7 +2,7 @@ import { secondsLeft } from "./budget.mjs";
 import { base64ToBytes, bytesToBase64, describeImage, randomHex } from "./bytes.mjs";
 import { IMAGE_HOST, IMAGE_PATH, USER_AGENT } from "./constants.mjs";
 import { headerOf } from "./headers.mjs";
-import { UpstreamError, apiRoot, endpoint, errorMessage, failureText, fetchWithRetry, networkFailure, mergeHeaders, notJsonError } from "./llm.mjs";
+import { UpstreamError, apiRoot, endpoint, fetchWithRetry, networkFailure, mergeHeaders, parseUpstreamJSON } from "./llm.mjs";
 import { CHUNK_CHARS, MAX_CHUNKS, loadImage, saveImage } from "./state.mjs";
 import { GEMINI_ROOT, isGeminiURL, isOpenAIURL, isXAIURL } from "./urls.mjs";
 
@@ -143,17 +143,13 @@ function geminiImage(json) {
  * @throws {UpstreamError} 状态码不是 2xx、返回里没有图片时
  */
 export function parseImageResponse(status, body, contentType) {
-	if (status < 200 || status >= 300) throw new UpstreamError(`上游返回 ${status}：${errorMessage(body)}`, status);
-	let json;
-	try {
-		json = JSON.parse(body);
-	} catch {
-		throw notJsonError(status, body, contentType);
-	}
-	if (json.error) throw new UpstreamError(`上游报错：${errorMessage(JSON.stringify(json))}`);
-	if (Array.isArray(json.candidates) || json.promptFeedback) return geminiImage(json);
+	return imageResult(parseUpstreamJSON(status, body, contentType));
+}
+
+export function imageResult(json) {
+	if (Array.isArray(json?.candidates) || json?.promptFeedback) return geminiImage(json);
 	// OpenAI 风格是 data[]；硅基流动等是 images[]
-	const item = json.data?.[0] ?? json.images?.[0];
+	const item = json?.data?.[0] ?? json?.images?.[0];
 	if (item?.b64_json || item?.b64) return { b64: item.b64_json ?? item.b64 };
 	if (typeof item?.url === "string") return { url: item.url };
 	throw new UpstreamError("上游没有返回图片。");
@@ -216,7 +212,7 @@ export async function generateImage(image, prompt, options = {}) {
 	try {
 		result = await requestImage(image, prompt, { timeout, policy, images });
 	} catch (error) {
-		const optional = (image.optionalExtra ?? []).filter(key => key in image.extra);
+		const optional = image.optionalExtra ?? [];
 		if (optional.length === 0 || ![400, 422].includes(error.status)) throw error;
 		const extra = Object.fromEntries(Object.entries(image.extra).filter(([key]) => !optional.includes(key)));
 		result = await requestImage({ ...image, extra }, prompt, { timeout: Math.max(1, secondsLeft(started, timeout)), policy, images });

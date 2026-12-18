@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { surge } from "./surge-global.mjs";
+import "./surge-global.mjs";
 import { bytesToBase64 } from "../src/bytes.mjs";
 import { FORMATS, TEMPLATES } from "../src/custom.mjs";
 import { USER_AGENT } from "../src/constants.mjs";
@@ -56,15 +56,15 @@ test("模板列表：分「通用」「常用服务」「本机」三组，每�
 	const label = id => FORMATS.find(item => item.id === id).label;
 	assert.deepEqual(
 		panel.templateItems(),
-		TEMPLATES.map(item => [item.name, [item.name === label(item.format) ? "" : label(item.format), item.note || item.url.replace(/^https?:\/\//, "")].filter(Boolean).join(" · ")]),
+		TEMPLATES.map(item => [item.name, [item.name === label(item.format) ? "" : label(item.format), item.note || item.url.replace(/^https?:\/\//, "")].filter(Boolean).join(" / ")]),
 	);
 	assert.deepEqual(
 		panel.sheet().findAll(element => element.hasClass("group-title")).map(element => element.textContent),
 		["通用", "常用服务", "本机"],
 	);
-	assert.deepEqual(panel.templateItems().find(([name]) => name === "OpenRouter"), ["OpenRouter", "OpenAI 兼容 · 一个密钥用很多家的模型"]);
-	assert.deepEqual(panel.templateItems().find(([name]) => name === "Mistral"), ["Mistral", "OpenAI 兼容 · api.mistral.ai/v1"]);
-	assert.deepEqual(panel.templateItems().find(([name]) => name === "MiniMax（Claude 格式）"), ["MiniMax（Claude 格式）", "Claude 格式 · 国内，用 Claude 格式"]);
+	assert.deepEqual(panel.templateItems().find(([name]) => name === "OpenRouter"), ["OpenRouter", "OpenAI 兼容 / 一个密钥用很多家的模型"]);
+	assert.deepEqual(panel.templateItems().find(([name]) => name === "Mistral"), ["Mistral", "OpenAI 兼容 / api.mistral.ai/v1"]);
+	assert.deepEqual(panel.templateItems().find(([name]) => name === "MiniMax（Claude 格式）"), ["MiniMax（Claude 格式）", "Claude 格式 / 国内，用 Claude 格式"]);
 	assert.deepEqual(panel.templateItems().find(([name]) => name === "OpenAI Responses"), ["OpenAI Responses", "走 /responses 接口"], "名字和格式名一样时，说明里不重复写格式");
 });
 
@@ -384,7 +384,7 @@ test("用自定义服务商画图：和对话是同一份时共用密钥；「�
 	await panel.settle();
 	const result = panel.section("绘图").querySelector(".result");
 	assert.ok(result.hasClass("good"));
-	assert.match(result.querySelector(".meta").textContent, /^成功 · \d+\.\d 秒 · OpenAI 兼容 · img-1 · 64×48 · \d+ KB/);
+	assert.match(result.querySelector(".meta").textContent, /^成功 \/ \d+\.\d 秒 \/ OpenAI 兼容 \/ img-1 \/ 64×48/);
 	assert.equal(up.requests[0].url, "/v1/images/generations");
 	assert.equal(up.requests[0].headers.authorization, "Bearer sk-draw-1");
 	assert.equal(up.requests[0].headers["x-a"], "1");
@@ -457,7 +457,7 @@ test("测试连接：用还没保存的自定义服务商（Responses 格式）�
 	await panel.settle();
 	const result = panel.section("测试连接").querySelector(".result");
 	assert.ok(result.hasClass("good"));
-	assert.match(result.querySelector(".meta").textContent, /^成功 · \d+\.\d 秒 · OpenAI Responses · gpt-x$/);
+	assert.match(result.querySelector(".meta").textContent, /^成功 \/ 未收到联网记录 \/ \d+\.\d 秒 \/ OpenAI Responses \/ gpt-x$/);
 	assert.equal(result.querySelector(".reply").textContent, "来自 Responses 的回答");
 	assert.equal(up.requests[0].url, "/v1/responses");
 	assert.equal(up.requests[0].headers["x-title"], "Siri");

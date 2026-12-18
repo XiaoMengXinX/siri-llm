@@ -151,7 +151,7 @@ test("resolveConfig：WebSearch 只认 1；官方五家及 Responses / Claude �
 
 	const relayOpenAI = resolveConfig({ Provider: "relay", RelayURL: "https://a.com/v1", RelayModel: "m", WebSearch: "1" });
 	assert.equal(relayOpenAI.format, "openai", "普通请求仍走 OpenAI Chat，避免中转不兼容");
-	assert.equal(relayOpenAI.searchConfig.format, "responses", "只有实际联网的请求才按 XiaoMengXinX 原行为切到 Responses");
+	assert.equal(relayOpenAI.searchConfig.format, "responses", "只有实际联网的请求才切到 Responses");
 	assert.deepEqual(relayOpenAI.serverTools, RESPONSES_WEB_TOOLS);
 	const relayResp = resolveConfig({ Provider: "relay", RelayURL: "https://a.com/v1", RelayFormat: "responses", RelayModel: "gpt-6.2-sol", WebSearch: "1", ImageProvider: "relay", ImageModel: "gpt-image-2" });
 	assert.deepEqual(relayResp.serverTools, RESPONSES_WEB_TOOLS);
