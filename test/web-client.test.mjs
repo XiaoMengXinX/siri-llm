@@ -44,7 +44,7 @@ test("启动：先取一次状态（带令牌、不带 cookie），画出概览�
 	const panel = await openPanel({ args: { ...RELAY, RelayKey: secret } });
 	assert.deepEqual(panel.tabNames(), ["概览", "模型", "提示词", "接管", "设置"]);
 	assert.equal(panel.page(), "概览");
-	assert.deepEqual(panel.titles(), ["请求统计", "接管状态", "最近请求"]);
+	assert.deepEqual(panel.titles(), ["数据", "接管状态", "最近请求"]);
 	assert.equal(panel.app.querySelector("h1").textContent, "概览");
 	assert.equal(panel.calls.length, 1, "中转查不了余额，只发一次请求");
 	assert.deepEqual(panel.calls[0], { action: "state", url: "api/state", body: {}, headers: { "Content-Type": "application/json", "X-Siri-Token": "abc123" }, method: "POST", credentials: "omit" });
@@ -72,6 +72,7 @@ test("概览：顶部卡片是服务商、模型、状态徽章、密钥、设�
 	assert.equal(panel.hasHeroRow("余额"), false, "Grok 查不了余额");
 	assert.equal(panel.hasHeroRow("最近测试"), false, "还没测过");
 	assert.deepEqual(panel.pill(), { text: "运行中", tone: "good" });
+	assert.equal(panel.app.querySelector(".sub").textContent, "Grok · grok-4.7");
 });
 
 test("概览：没配好时顶部是红色的「未配置」和原因，右上角也是「未配置」；密钥那一行标红", async () => {
@@ -83,7 +84,7 @@ test("概览：没配好时顶部是红色的「未配置」和原因，右上�
 	assert.equal(panel.heroValue("密钥"), "未填写");
 	assert.ok(hero.findAll(element => element.hasClass("value") && element.hasClass("bad")).length > 0);
 	assert.deepEqual(panel.pill(), { text: "未配置", tone: "bad" });
-	assert.equal(hero.querySelector(".big").textContent, "claude-sonnet-5-5");
+	assert.equal(panel.app.querySelector(".sub").textContent, "Claude · claude-sonnet-5-5");
 });
 
 test("概览：自己搭的中转可以不填密钥，这一行写明「中转可以不填」，不标红", async () => {
@@ -92,19 +93,21 @@ test("概览：自己搭的中转可以不填密钥，这一行写明「中转�
 	assert.equal(panel.hero().querySelector(".badge").textContent, "已就绪");
 });
 
-test("概览：「请求统计」显示成功率（带进度条和颜色）、请求数、平均耗时；「最近请求」从新到旧，放行的标灰、失败的标红并带原因", async () => {
+test("概览：「数据」显示成功率（带进度条和颜色）、请求数、平均耗时；「最近请求」从新到旧，放行的标灰、失败的标红并带原因", async () => {
 	const panel = await openPanel({ args: GROK, seed: seedHistory });
 	const tiles = panel.tiles();
-	assert.deepEqual(Object.keys(tiles), ["请求", "成功率", "平均耗时"]);
+	assert.deepEqual(Object.keys(tiles), ["成功率", "请求", "余额", "平均耗时"]);
 	assert.equal(tiles["成功率"].value, "67%");
-	assert.equal(tiles["成功率"].note, "2 成功 / 1 失败");
+	assert.equal(tiles["成功率"].note, "成功 2 次 · 失败 1 次");
 	assert.equal(tiles["成功率"].meter.getAttribute("aria-label"), "成功率 67%");
 	const [track, fill] = tiles["成功率"].meter.findAll(element => element.tagName === "RECT");
 	assert.equal(track.getAttribute("width"), "100%");
 	assert.equal(fill.getAttribute("width"), "67%");
 	assert.ok(fill.hasClass("warn"), "60% 到 90% 之间是橙色");
 	assert.equal(tiles["请求"].value, "3");
-	assert.equal(tiles["请求"].note, "放行 1 次");
+	assert.equal(tiles["请求"].note, "原样交给千问 1 次");
+	assert.equal(tiles["余额"].value, "—");
+	assert.equal(tiles["余额"].note, "这家服务商查不了");
 	assert.equal(tiles["平均耗时"].value, "3.0 秒", "只算成功的：(2 秒 + 4 秒) ÷ 2");
 
 	const log = panel.log();
@@ -117,11 +120,12 @@ test("概览：「请求统计」显示成功率（带进度条和颜色）、�
 			["Siri 对话", "成功", "good"],
 		],
 	);
-	assert.match(log[0].detail, /^\d\d-\d\d \d\d:\d\d 原样交给千问$/);
-	assert.match(log[1].detail, /^\d\d-\d\d \d\d:\d\d 1\.0 秒 grok-4\.7$/);
+	assert.match(log[0].detail, /^\d\d-\d\d \d\d:\d\d · 原样交给千问$/);
+	assert.match(log[1].detail, /^\d\d-\d\d \d\d:\d\d · 1\.0 秒 · grok-4\.7$/);
 	assert.equal(log[1].error, "上游返回 429：请求太频繁");
-	assert.match(log[3].detail, /^\d\d-\d\d \d\d:\d\d 2\.0 秒 168 字 grok-4\.7$/);
+	assert.match(log[3].detail, /^\d\d-\d\d \d\d:\d\d · 2\.0 秒 · 168 字 · grok-4\.7$/);
 	assert.equal(log[2].error, "");
+	assert.equal(panel.section("最近请求").querySelector(".hint").textContent, "最近 4 条");
 });
 
 test("概览：成功率的颜色——90% 以上绿色、60% 以下红色；还没有请求时没有进度条", async () => {
@@ -136,9 +140,9 @@ test("概览：成功率的颜色——90% 以上绿色、60% 以下红色；还
 		const { meter, value, note } = panel.tiles()["成功率"];
 		return { value, note, tone: meter ? ["good", "warn", "bad"].find(name => meter.findAll(element => element.hasClass("fill"))[0].hasClass(name)) : null };
 	};
-	assert.deepEqual(await rate(9, 1), { value: "90%", note: "9 成功 / 1 失败", tone: "good" });
-	assert.deepEqual(await rate(1, 1), { value: "50%", note: "1 成功 / 1 失败", tone: "bad" });
-	assert.deepEqual(await rate(0, 0), { value: "—", note: "暂无请求", tone: null });
+	assert.deepEqual(await rate(9, 1), { value: "90%", note: "成功 9 次 · 失败 1 次", tone: "good" });
+	assert.deepEqual(await rate(1, 1), { value: "50%", note: "成功 1 次 · 失败 1 次", tone: "bad" });
+	assert.deepEqual(await rate(0, 0), { value: "—", note: "还没有请求", tone: null });
 });
 
 test("概览：请求记录里的文字（失败原因）当文字显示，不会被当成网页代码", async () => {
@@ -155,14 +159,15 @@ test("概览：绘图的请求在名字后面标「绘图」；没有记录时�
 	const empty = await openPanel({ args: GROK });
 	assert.equal(empty.log().length, 0);
 	assert.match(empty.section("最近请求").textContent, /还没有请求用 Siri、写作工具或视觉智能问一次，这里就会有记录。/);
+	assert.equal(empty.section("最近请求").querySelector(".hint"), null, "没有记录就没有「最近 N 条」");
 	assert.equal(
 		empty.section("最近请求").findAll(element => element.tagName === "BUTTON").length,
 		0,
 	);
 
 	const panel = await openPanel({ args: GROK, seed: () => recordRequest(record("chat", { kind: "image", ms: 8600, chars: 0 })) });
-	assert.equal(panel.log()[0].title, "Siri 对话 / 绘图");
-	assert.match(panel.log()[0].detail, /^\d\d-\d\d \d\d:\d\d 8\.6 秒 grok-4\.7$/);
+	assert.equal(panel.log()[0].title, "Siri 对话 · 绘图");
+	assert.match(panel.log()[0].detail, /^\d\d-\d\d \d\d:\d\d · 8\.6 秒 · grok-4\.7$/);
 });
 
 test("概览：「最近请求」只列最近的 8 条（记录里最多存 20 条）", async () => {
@@ -176,6 +181,7 @@ test("概览：「最近请求」只列最近的 8 条（记录里最多存 20 �
 	assert.equal(log.length, 8);
 	assert.match(log[0].detail, /25 字/, "最新的在最上面");
 	assert.match(log[7].detail, /18 字/);
+	assert.equal(panel.section("最近请求").querySelector(".hint").textContent, "最近 8 条");
 	assert.equal(panel.tiles()["请求"].value, "25", "「请求」是累计次数，不受记录条数限制");
 });
 
@@ -205,8 +211,8 @@ test("概览：顶部的「测试连接」用默认问题测一次，转圈时�
 	await panel.settle();
 	assert.deepEqual(panel.calls.find(call => call.action === "test").body, { values: {}, prompt: "" });
 	assert.equal(panel.hero().querySelector(".reply").textContent, "pong");
-	assert.match(panel.hero().querySelector(".meta").textContent,/^成功 \/ 未收到联网记录 \/ \d+\.\d 秒 \/ 中转 \/ m1$/);
-	assert.match(panel.heroValue("最近测试"), /^成功 \/ \d\d-\d\d \d\d:\d\d \/ \d+\.\d 秒$/);
+	assert.match(panel.hero().querySelector(".meta").textContent,/^成功 · \d+\.\d 秒 · 中转 · m1$/);
+	assert.match(panel.heroValue("最近测试"), /^成功 · \d\d-\d\d \d\d:\d\d · \d+\.\d 秒$/);
 	assert.equal(panel.button("测试连接").disabled, false);
 	panel.button("模型设置").click();
 	assert.equal(panel.page(), "模型");
@@ -260,7 +266,7 @@ test("清除统计：顶部卡片里显示着的测试结果也一起清掉", as
 	assert.equal(panel.hasHeroRow("最近测试"), false);
 });
 
-test("余额：DeepSeek 打开页面就自动查一次，点「刷新」再查（查的时候显示「查询中」）；其余服务商没有这一行，也不查", async t => {
+test("余额：DeepSeek 打开页面就自动查一次，点「刷新」再查（查的时候显示「查询中」）；「数据」里的余额同步；其余服务商没有这一行，也不查", async t => {
 	const up = await startFakeProvider({ other: () => ({ body: { is_available: true, balance_infos: [{ currency: "CNY", total_balance: "88.80" }] } }) });
 	surge.route = url => url.replace("https://api.deepseek.com", up.url);
 	t.after(async () => {
@@ -274,6 +280,8 @@ test("余额：DeepSeek 打开页面就自动查一次，点「刷新」再查�
 		"打开后自动查余额",
 	);
 	assert.equal(panel.heroValue("余额"), "¥88.80");
+	assert.equal(panel.tiles()["余额"].value, "¥88.80");
+	assert.equal(panel.tiles()["余额"].note, "在上面可以刷新");
 	assert.equal(panel.heroValue("设置页账号名"), "deepseek-flash · ¥88.80");
 
 	panel.button("刷新").click();
@@ -295,7 +303,7 @@ test("余额：DeepSeek 打开页面就自动查一次，点「刷新」再查�
 
 test("对话模型：中转多出「地址」「接口格式」；换服务商后这些行消失，模型栏换成那一家的默认模型；这时有 1 项未保存", async () => {
 	const panel = await openPanel({ args: { ...RELAY, RelayKey: "k" } });
-	assert.deepEqual(panel.labels("对话模型"), ["服务商", "地址", "接口格式", "模型", "密钥"]);
+	assert.deepEqual(panel.labels("对话模型"), ["服务商", "地址", "接口格式", "模型", "思考强度", "密钥"]);
 	assert.equal(panel.input("对话模型", "地址").value, "http://127.0.0.1:1/v1");
 	assert.equal(panel.input("对话模型", "模型").value, "m1");
 	assert.equal(panel.input("对话模型", "模型").attrs.placeholder, "必填");
@@ -308,7 +316,7 @@ test("对话模型：中转多出「地址」「接口格式」；换服务商�
 	assert.equal(panel.barShown(), false, "改回原值，不再算修改");
 
 	panel.choose(panel.select("对话模型", "服务商"), "grok");
-	assert.deepEqual(panel.labels("对话模型"), ["服务商", "模型", "密钥"]);
+	assert.deepEqual(panel.labels("对话模型"), ["服务商", "模型", "思考强度", "密钥"]);
 	assert.equal(panel.input("对话模型", "模型").value, "grok-4.7");
 	assert.equal(panel.input("对话模型", "密钥").attrs.placeholder, "必填");
 	assert.equal(panel.barShown(), true);
@@ -321,7 +329,7 @@ test("对话模型：中转多出「地址」「接口格式」；换服务商�
 	// 换回去，草稿就空了
 	panel.choose(panel.select("对话模型", "服务商"), "relay");
 	assert.equal(panel.barShown(), false);
-	assert.deepEqual(panel.labels("对话模型"), ["服务商", "地址", "接口格式", "模型", "密钥"]);
+	assert.deepEqual(panel.labels("对话模型"), ["服务商", "地址", "接口格式", "模型", "思考强度", "密钥"]);
 });
 
 test("编辑和保存：只把改过的项交给保存；改回原值就不算修改；保存后栏收起、顶部和右上角刷新、提示「已保存」", async () => {
@@ -344,6 +352,7 @@ test("编辑和保存：只把改过的项交给保存；改回原值就不算�
 	assert.equal(panel.barShown(), false);
 	assert.equal(panel.toast().textContent, "已保存");
 	assert.ok(panel.toast().hasClass("show") && !panel.toast().hasClass("bad"));
+	assert.equal(panel.app.querySelector(".sub").textContent, "Grok · grok-3");
 	assert.equal(panel.hero().querySelector(".big").textContent, "grok-3");
 	assert.equal(panel.input("通用", "最多等待（秒）").value, "90");
 	assert.match(panel.section("维护").querySelector(".foot").textContent, /面板里保存了 2 项设置/);
@@ -440,7 +449,7 @@ test("测试连接：把草稿和问题交给 Surge，等待时按钮禁用并�
 	assert.equal(panel.cardButton("测试连接", "发送测试").disabled, false);
 	const result = panel.section("测试连接").querySelector(".result");
 	assert.ok(result.hasClass("good"));
-	assert.match(result.querySelector(".meta").textContent, /^成功 \/ 未收到联网记录 \/ \d+\.\d 秒 \/ 中转 \/ draft-model$/);
+	assert.match(result.querySelector(".meta").textContent, /^成功 · \d+\.\d 秒 · 中转 · draft-model$/);
 	assert.equal(result.querySelector(".reply").textContent, "测试回答 <b>粗体</b><script>1</script>", "模型的回答原样当文字显示");
 	assert.equal(panel.count("B"), 0);
 	assert.equal(panel.count("SCRIPT"), 0);
@@ -458,10 +467,10 @@ test("测试连接：失败时显示红色的原因，「最近测试」也标�
 	await panel.settle();
 	let result = panel.section("测试连接").querySelector(".result");
 	assert.ok(result.hasClass("bad"));
-	assert.match(result.querySelector(".meta").textContent, /^失败 \/ \d+\.\d 秒 \/ 中转 \/ m1$/);
+	assert.match(result.querySelector(".meta").textContent, /^失败 · \d+\.\d 秒 · 中转 · m1$/);
 	assert.match(result.querySelector(".reply").textContent, /上游返回 401：密钥无效 <img src=x>/);
 	assert.equal(panel.count("IMG"), 0);
-	assert.match(panel.heroValue("最近测试"), /^失败 \/ .* \/ 上游返回 401/);
+	assert.match(panel.heroValue("最近测试"), /^失败 · .* · 上游返回 401/);
 
 	panel.choose(panel.select("对话模型", "服务商"), "claude");
 	panel.cardButton("测试连接", "发送测试").click();
@@ -537,12 +546,12 @@ test("绘图：没选服务商时只有一行；选了才出现模型、测试�
 	);
 
 	panel.choose(panel.select("绘图", "服务商"), "relay");
-	assert.deepEqual(panel.labels("绘图"), ["服务商", "模型"]);
+	assert.deepEqual(panel.labels("绘图"), ["服务商", "模型", "思考强度", "中转改图", "绘图协议"]);
 	assert.match(panel.section("绘图").querySelector(".foot").textContent, /和对话用的是同一把密钥/);
 	assert.equal(panel.hasButton("画一张试试"), true);
 
 	panel.choose(panel.select("绘图", "服务商"), "grok");
-	assert.deepEqual(panel.labels("绘图"), ["服务商", "模型", "密钥"]);
+	assert.deepEqual(panel.labels("绘图"), ["服务商", "模型", "思考强度", "密钥"]);
 	assert.equal(panel.input("绘图", "模型").attrs.placeholder, "grok-imagine-image-2.0");
 	assert.equal(panel.input("绘图", "密钥").attrs.placeholder, "已填写 xai-…ijkl");
 	assert.ok(!panel.section("绘图").querySelector(".foot").textContent.includes("同一把密钥"));
@@ -570,7 +579,7 @@ test("测试绘图：交出草稿和描述，显示图片（data 地址）、格
 	assert.equal(up.requests[0].body.model, "img-draft", "画图用的是还没保存的草稿");
 	const result = panel.section("绘图").querySelector(".result");
 	assert.ok(result.hasClass("good"));
-	assert.match(result.querySelector(".meta").textContent, /^成功 \/ \d+\.\d 秒 \/ 中转 \/ img-draft \/ 640×480 \/ 2 KB$/);
+	assert.match(result.querySelector(".meta").textContent, /^成功 · \d+\.\d 秒 · 中转 · img-draft · 640×480 · 2 KB$/);
 	assert.equal(result.querySelector("img").attrs.src, `data:image/png;base64,${bytesToBase64(png)}`);
 
 	panel.type(panel.area("绘图"), "boom");
@@ -584,14 +593,14 @@ test("测试绘图：交出草稿和描述，显示图片（data 地址）、格
 
 // ---------- 提示词页 ----------
 
-test("提示词：默认折叠，只显示「使用内置」还是「自定义」；点开才看到内容；点标题或按回车 / 空格展开收起", async () => {
+test("提示词：通用与系统操作提示词折叠着，只显示「使用内置」还是「自定义」；点开才看到内容；点标题或按回车 / 空格展开收起", async () => {
 	const panel = await openPanel({ args: { ...GROK, ComposePrompt: "模块里的创作提示词" } });
 	panel.go("提示词");
 	assert.deepEqual(panel.titles(), ["Siri 对话提示词", "写作工具提示词", "视觉智能提示词", "日历提示词", "日历识屏提示词", "提醒事项提示词", "备忘录提示词", "日历指令", "提醒事项指令", "备忘录指令"]);
-	const summary = title => [panel.section(title).querySelector(".hint")?.textContent, panel.section(title).querySelector(".badge").textContent, panel.section(title).querySelector(".card-head").getAttribute("aria-expanded")];
-	assert.deepEqual(summary("Siri 对话提示词"), [undefined, "内置", "false"]);
-	assert.deepEqual(summary("写作工具提示词"), ["9 字", "自定义", "false"], "模块参数里填了，就是自定义");
-	assert.deepEqual(summary("视觉智能提示词"), [undefined, "内置", "false"]);
+	const summary = title => [panel.section(title).querySelector(".hint").textContent, panel.section(title).querySelector(".badge").textContent, panel.section(title).querySelector(".card-head").getAttribute("aria-expanded")];
+	assert.deepEqual(summary("Siri 对话提示词"), ["使用内置", "内置", "false"]);
+	assert.deepEqual(summary("写作工具提示词"), ["自定义 · 9 字", "自定义", "false"], "模块参数里填了，就是自定义");
+	assert.deepEqual(summary("视觉智能提示词"), ["使用内置", "内置", "false"]);
 	assert.equal(panel.app.findAll(element => element.tagName === "TEXTAREA").length, 0, "折叠着不画内容");
 
 	panel.section("Siri 对话提示词").querySelector(".card-head").click();
@@ -630,9 +639,7 @@ test("Siri 对话提示词：默认是内置（只读）；切到自定义，直
 	assert.deepEqual(panel.calls.find(call => call.action === "save").body, { set: { SystemPrompt: '你是"小助手"\n回答要短' } });
 	assert.deepEqual(pressed(panel, "Siri 对话提示词"), ["自定义"], "保存后有自定义内容，还是自定义");
 	assert.equal(panel.area("Siri 对话提示词").value, '你是"小助手"\n回答要短');
-	panel.section("Siri 对话提示词").querySelector(".card-head").click();
-	assert.equal(panel.section("Siri 对话提示词").querySelector(".hint").textContent, "12 字");
-	panel.expand("Siri 对话提示词");
+	assert.equal(panel.section("Siri 对话提示词").querySelector(".hint").textContent, "自定义 · 12 字");
 
 	panel.cardButton("Siri 对话提示词", "内置").click();
 	assert.equal(panel.area("Siri 对话提示词").value, builtin);
@@ -717,13 +724,13 @@ test("接管：四类请求各一张卡片，默认全开；每张写明识别�
 	const panel = await openPanel({ args: GROK });
 	panel.go("接管");
 	assert.deepEqual(panel.titles(), ["视觉智能", "写作工具", "Siri 对话", "设置页账号名"]);
-	assert.match(panel.app.querySelector(".intro").textContent, /选择交给当前模型的请求。关闭后由千问处理。/);
+	assert.match(panel.app.querySelector(".intro").textContent, /这里决定哪些请求交给你的模型。.*User-Agent.*默认全部打开，改完要点「保存」。/);
 	for (const item of describeFeatures({})) {
 		assert.equal(panel.isOn(item.name), true, item.name);
 		const card = panel.section(item.name);
 		assert.equal(card.querySelector(".hint").textContent, `识别：${item.basis}`);
 		assert.deepEqual(
-			[card.querySelector("summary").textContent, ...card.findAll(element => element.hasClass("state")).map(element => element.textContent)],
+			card.querySelector(".explain").findAll(element => element.tagName === "P").map(element => element.textContent),
 			[item.summary, item.on, item.off],
 		);
 		assert.deepEqual(panel.activeNote(item.name), [item.on], "打开着，高亮「打开：…」那一句");
@@ -779,6 +786,62 @@ test("接管：点开关只改草稿（栏里多一项）；再点回去就不�
 	await panel.settle();
 	assert.equal(readSettings().EnableChat, "1", "重新打开，保存的是 1");
 	assert.deepEqual(panel.pill(), { text: "部分已关闭", tone: "warn" });
+});
+
+test("联网搜索：内置 Grok / OpenAI / Gemini / DeepSeek 分别显示对应提示与互斥关系；OpenAI Chat 中转不显示", async () => {
+	const grok = await openPanel({ args: { ...GROK, ImageProvider: "grok" } });
+	grok.go("模型");
+	assert.ok(grok.titles().includes("联网搜索"), "内置 Grok 走 Responses 显示联网搜索");
+	assert.equal(grok.section("联网搜索").querySelector(".hint").textContent, "使用 Grok 原生 web_search");
+	assert.deepEqual(grok.activeNote("联网搜索"), ["打开：可与画图同时使用。"]);
+
+	const panel = await openPanel({ args: { Provider: "deepseek", DeepSeekKey: "sk-ds-1234567890abcdef", WebSearch: "0", ImageProvider: "grok", GrokKey: "xai-abcdefghijkl" } });
+	assert.equal(panel.isOn("联网搜索"), false, "模块参数填 0 时关着");
+	assert.deepEqual(panel.activeNote("联网搜索"), ["关闭：只用模型自己的知识回答。"]);
+	assert.equal(panel.section("联网搜索").querySelector(".hint").textContent, "只有 deepseek-flash 支持");
+	assert.ok(!panel.section("绘图").querySelector(".foot").textContent.includes("联网搜索"));
+
+	const calls = panel.calls.length;
+	panel.toggle("联网搜索");
+	assert.equal(panel.isOn("联网搜索"), true);
+	assert.deepEqual(panel.activeNote("联网搜索"), ["打开：与画图自动切换（画图或改图时暂停联网）。"]);
+	assert.match(panel.section("绘图").querySelector(".foot").textContent, /画图或改图时自动切到画图/);
+	assert.equal(panel.barCount(), "1 项未保存");
+	assert.equal(panel.calls.length, calls, "点开关不发请求");
+	panel.toggle("联网搜索");
+	assert.equal(panel.barShown(), false, "改回原值，不再算修改");
+
+	panel.toggle("联网搜索");
+	panel.button("保存").click();
+	await panel.settle();
+	assert.deepEqual(panel.calls.find(call => call.action === "save").body, { set: { WebSearch: "1" } });
+	assert.deepEqual(readSettings(), { WebSearch: "1" });
+	assert.equal(panel.isOn("联网搜索"), true);
+
+	panel.choose(panel.select("对话模型", "服务商"), "gemini");
+	assert.equal(panel.section("联网搜索").querySelector(".hint").textContent, "使用 Gemini 原生 Google 搜索");
+	assert.deepEqual(panel.activeNote("联网搜索"), ["打开：与画图自动切换（画图或改图时暂停联网）。"]);
+
+	panel.choose(panel.select("对话模型", "服务商"), "relay");
+	assert.ok(panel.titles().includes("联网搜索"), "切到 OpenAI Chat 中转时仍保留联网与系统操作入口");
+	assert.equal(panel.section("联网搜索").querySelector(".hint").textContent, "当前格式可能不支持联网搜索");
+});
+
+test("联网搜索：中转切到 Responses / Claude 时显示卡片，Responses 可与画图共存、Claude 格式下的 Gemini 与画图互斥", async () => {
+	const panel = await openPanel({ args: { Provider: "relay", RelayURL: "https://example.com/v1", RelayModel: "gpt-6.2-sol", RelayFormat: "openai", ImageProvider: "relay", ImageModel: "gpt-image-2" } });
+	panel.go("模型");
+	assert.ok(panel.titles().includes("联网搜索"), "OpenAI Chat 格式也保留联网与系统操作入口");
+
+	panel.button("Responses").click();
+	assert.ok(panel.titles().includes("联网搜索"), "切到 Responses 显示联网搜索");
+	assert.deepEqual(panel.activeNote("联网搜索"), ["打开：可与画图同时使用。"]);
+	assert.ok(!panel.section("绘图").querySelector(".foot").textContent.includes("自动切到画图"), "Responses 联网与画图可共存");
+
+	panel.button("Claude").click();
+	panel.type(panel.input("对话模型", "模型"), "gemini-4-hydrogen-high");
+	panel.go("模型");
+	assert.deepEqual(panel.activeNote("联网搜索"), ["打开：与画图自动切换（画图或改图时暂停联网）。"]);
+	assert.match(panel.section("绘图").querySelector(".foot").textContent, /画图或改图时自动切到画图/);
 });
 
 // ---------- 设置页 ----------
@@ -880,7 +943,7 @@ test("换页：草稿不会丢，标题和高亮的标签跟着变；只画当�
 	panel.go("模型");
 	assert.equal(panel.page(), "模型");
 	assert.equal(panel.app.querySelector("h1").textContent, "模型");
-	assert.deepEqual(panel.titles(), ["对话模型", "模型工具", "测试连接", "绘图"]);
+	assert.deepEqual(panel.titles(), ["对话模型", "联网搜索", "测试连接", "绘图"]);
 	assert.equal(panel.barCount(), "1 项未保存", "草稿还在");
 	assert.equal(panel.tabNames().length, 5);
 
@@ -959,33 +1022,302 @@ test("等数据回来之前先显示「正在载入」，不是一片空白", as
 	assert.match(document.containers.app.textContent, /稍等一下/);
 });
 
-test("系统操作提示词和指令独立保存，实时预览可选段和校验错误，切回内置恢复默认", async () => {
-	const panel = await openPanel({ args: GROK });
-	panel.go("提示词");
-	const title = "日历指令";
-	for (const label of ["日历识屏提示词", title]) {
-		panel.expand(label);
-		panel.cardButton(label, "自定义").click();
+test("思考强度：按对话和绘图模型动态切换下拉档位；接口返回能力优先；未知模型自动切换为手填输入框", async t => {
+	const up = await startFakeProvider({
+		other: req =>
+			req.url.includes("limit=1000")
+				? {
+						body: {
+							data: [
+								{ id: "claude-live-custom", capabilities: { thinking: { supported: true, types: { disabled: { supported: true } } }, effort: { supported: true, low: { supported: true }, high: { supported: true }, max: { supported: true } } } },
+								{ id: "claude-no-think", capabilities: { thinking: { supported: false }, effort: { supported: false } } },
+							],
+						},
+					}
+				: { body: { data: [{ id: "m-unknown" }] } },
+	});
+	t.after(() => up.close());
+	const panel = await openPanel({ args: { Provider: "gemini", GeminiKey: "AIza-1", GeminiModel: "gemini-4-hydrogen", ImageProvider: "gemini", ImageModel: "gemini-nano-banana-3" } });
+	panel.go("模型");
+
+	// 1. Gemini 4 对话：下拉档位不含 minimal；切到 gemini-3.5-flash-lite 后立即带出 minimal；填未知模型立即切换为手填输入框
+	assert.deepEqual(
+		panel.select("对话模型", "思考强度").children.map(option => option.value),
+		["", "low", "medium", "high", "xhigh"],
+	);
+	panel.type(panel.input("对话模型", "模型"), "gemini-3.5-flash-lite");
+	assert.deepEqual(
+		panel.select("对话模型", "思考强度").children.map(option => option.value),
+		["", "minimal", "low", "medium", "high"],
+	);
+	panel.type(panel.input("对话模型", "模型"), "gemini-5-unreleased");
+	assert.equal(panel.select("对话模型", "思考强度"), null, "未知模型切为手填输入框");
+	panel.type(panel.input("对话模型", "思考强度"), "ultra");
+
+	// 2. 绘图思考强度：Nano Banana 3 下拉 → 3.1-flash-image 两档 → 3-pro-image 固定 high → 未知模型手填
+	assert.deepEqual(
+		panel.select("绘图", "思考强度").children.map(option => option.value),
+		["", "minimal", "medium", "high"],
+	);
+	panel.type(panel.input("绘图", "模型"), "gemini-3.1-flash-image-preview");
+	assert.deepEqual(
+		panel.select("绘图", "思考强度").children.map(option => option.value),
+		["", "minimal", "high"],
+	);
+	panel.type(panel.input("绘图", "模型"), "gemini-3-pro-image-preview");
+	assert.equal(panel.select("绘图", "思考强度"), null);
+	assert.match(panel.value("绘图", "思考强度"), /固定为 high/);
+	panel.type(panel.input("绘图", "模型"), "future-img-model");
+	panel.type(panel.input("绘图", "思考强度"), "medium");
+
+	panel.button("保存").click();
+	await panel.settle();
+	assert.equal(readSettings().ThinkingLevel, "ultra");
+	assert.equal(readSettings().ImageThinkingLevel, "medium");
+
+	// 3. Claude 格式「选择」拉取接口 capabilities.effort 后，实时覆盖未知模型并按接口档位渲染下拉
+	panel.choose(panel.select("对话模型", "服务商"), "relay");
+	panel.type(panel.input("对话模型", "地址"), `${up.url}/v1`);
+	panel.cardButton("对话模型", "Claude").click();
+	panel.cardButton("对话模型", "选择").click();
+	await panel.settle();
+	panel
+		.sheet()
+		.findAll(element => element.hasClass("pick") && element.textContent === "claude-live-custom")[0]
+		.click();
+	assert.deepEqual(
+		panel.select("对话模型", "思考强度").children.map(option => option.value),
+		["", "off", "low", "high", "max", "ultra"],
+		"来自接口的真实档位 + 保留已存值避免丢失",
+	);
+	panel.type(panel.input("对话模型", "模型"), "claude-no-think");
+	assert.match(panel.value("对话模型", "思考强度"), /接口返回该模型不支持思考/);
+});
+
+test("绘图思考强度：保存 low 后手动切换到 GPT Image，保存前后的绘图请求均不带旧值", async t => {
+	const png = fakePng(64, 64);
+	const up = await startFakeProvider({
+		image: req => ("reasoning_effort" in req.body ? { status: 400, body: { error: { message: "unsupported reasoning_effort" } } } : { body: { data: [{ b64_json: bytesToBase64(png) }] } }),
+	});
+	t.after(() => up.close());
+	const panel = await openPanel({ app: "Stash", args: { ...RELAY, RelayURL: up.url + "/v1", ImageProvider: "relay", ImageModel: "gpt-6.2-sol" } });
+	panel.type(panel.input("绘图", "思考强度"), "low");
+	panel.button("保存").click();
+	await panel.settle();
+	assert.equal(readSettings().ImageThinkingLevel, "low");
+
+	panel.type(panel.input("绘图", "模型"), "gpt-image-2.6-flare");
+	assert.match(panel.value("绘图", "思考强度"), /不支持思考强度/);
+	panel.type(panel.area("绘图"), "a cat");
+	panel.button("画一张试试").click();
+	await panel.settle();
+	assert.ok(panel.section("绘图").querySelector(".result").hasClass("good"));
+	assert.equal(readSettings().ImageThinkingLevel, "low", "测试不会提前保存草稿");
+
+	panel.button("保存").click();
+	await panel.settle();
+	assert.equal(readSettings().ImageThinkingLevel, "");
+	assert.equal(readSettings().ImageModel, "gpt-image-2.6-flare");
+	panel.button("画一张试试").click();
+	await panel.settle();
+	assert.ok(panel.section("绘图").querySelector(".result").hasClass("good"));
+	const requests = up.requests.filter(request => request.url.endsWith("/images/generations"));
+	assert.equal(requests.length, 2);
+	for (const { body } of requests) assert.deepEqual(body, { model: "gpt-image-2.6-flare", prompt: "a cat", output_format: "jpeg" });
+});
+
+test("绘图思考强度：从列表切换到不支持思考的模型后，用保存的空值盖住 Stash 覆写参数；放弃修改时旧值仍可用", async t => {
+	const up = await startFakeProvider({ other: () => ({ body: { data: [{ id: "gpt-image-2.6-flare" }] } }) });
+	t.after(() => up.close());
+	const panel = await openPanel({ app: "Stash", args: { ...RELAY, RelayURL: up.url + "/v1", ImageProvider: "relay", ImageModel: "gpt-6.2-sol", ImageThinkingLevel: "low" } });
+	assert.equal(panel.input("绘图", "思考强度").value, "low");
+	assert.equal(panel.barShown(), false);
+	async function pickImage() {
+		panel.cardButton("绘图", "选择").click();
+		await panel.settle();
+		panel.sheet().findAll(element => element.hasClass("pick") && element.textContent === "gpt-image-2.6-flare")[0].click();
 	}
-	panel.type(panel.area("日历识屏提示词"), "使用场馆原名");
-	const preview = () => panel.section(title).querySelector(".preview").textContent;
-	const input = panel.area(title);
-	const builtin = input.value;
-	const count = panel.calls.length;
-	panel.type(input, "添加{时间}");
-	assert.match(preview(), /请保留 \[reference\]/);
-	const custom = "安排{时间}[于{地点}]的[reference]";
-	panel.type(input, custom);
-	assert.equal(panel.area(title), input);
-	assert.match(preview(), /安排2027年1月3日下午3点于市图书馆的读书会/);
-	assert.match(preview(), /安排2027年1月3日下午3点的读书会/);
-	assert.equal(panel.calls.length, count);
+	await pickImage();
+	panel.button("放弃").click();
+	await panel.settle();
+	assert.equal(panel.input("绘图", "思考强度").value, "low");
+	assert.deepEqual(readSettings(), {});
+	await pickImage();
 	panel.button("保存").click();
 	await panel.settle();
-	assert.deepEqual(readSettings(), { CalendarTemplate: custom, ScreenCalendarPrompt: "使用场馆原名" });
-	panel.cardButton(title, "内置").click();
+	assert.equal(readSettings().ImageThinkingLevel, "");
+	assert.equal(readSettings().ImageModel, "gpt-image-2.6-flare");
+});
+
+test("绘图思考强度：切换服务商并使用不支持思考强度的默认绘图模型时清理旧值", async () => {
+	const panel = await openPanel({ args: { ...RELAY, ImageProvider: "gemini", ImageThinkingLevel: "high" } });
+	assert.equal(panel.value("绘图", "思考强度"), "高 (high)");
+	panel.choose(panel.select("绘图", "服务商"), "openai");
+	assert.match(panel.value("绘图", "思考强度"), /不支持思考强度/);
 	panel.button("保存").click();
 	await panel.settle();
-	assert.equal(panel.area(title).value, builtin);
-	assert.deepEqual(readSettings(), { CalendarTemplate: "", ScreenCalendarPrompt: "使用场馆原名" });
+	assert.equal(readSettings().ImageThinkingLevel, "");
+	assert.equal(readSettings().ImageProvider, "openai");
+});
+
+test("绘图思考强度：临时清空或修改模型名后改回原模型，仍保留已保存的思考强度", async () => {
+	const model = "gpt-6.2-sol";
+	const panel = await openPanel({ args: { ...RELAY, ImageProvider: "openai", OpenAIKey: "k", ImageModel: model } });
+	panel.type(panel.input("绘图", "思考强度"), "high");
+	panel.button("保存").click();
+	await panel.settle();
+	assert.equal(readSettings().ImageThinkingLevel, "high");
+
+	for (const temporary of ["", "gpt-image-2.6-flare"]) {
+		panel.type(panel.input("绘图", "模型"), temporary);
+		assert.match(panel.value("绘图", "思考强度"), /不支持思考强度/);
+		panel.type(panel.input("绘图", "模型"), model);
+		assert.equal(panel.input("绘图", "思考强度").value, "high");
+		assert.equal(panel.barShown(), false, "恢复原模型后不应有残留的修改");
+	}
+	assert.deepEqual(readSettings(), { ImageThinkingLevel: "high" });
+});
+
+test("绘图思考强度：测试接口声明不支持思考的模型时不发旧值，切回原模型后仍保留旧设置", async t => {
+	const png = fakePng(64, 64);
+	const up = await startFakeProvider({
+		other: () => ({ body: { data: [{ id: "future-no-thinking", thinking: false }] } }),
+		image: req => ("reasoning_effort" in req.body ? { status: 400, body: { error: { message: "unsupported reasoning_effort" } } } : { body: { data: [{ b64_json: bytesToBase64(png) }] } }),
+	});
+	t.after(() => up.close());
+	const panel = await openPanel({ args: { ...RELAY, RelayURL: up.url + "/v1", ImageProvider: "relay", ImageModel: "future-thinker", ImageThinkingLevel: "high" } });
+	panel.cardButton("绘图", "选择").click();
+	await panel.settle();
+	panel.sheet().findAll(element => element.hasClass("pick") && element.textContent === "future-no-thinking")[0].click();
+	assert.match(panel.value("绘图", "思考强度"), /接口返回该模型不支持思考/);
+	panel.button("画一张试试").click();
+	await panel.settle();
+	assert.ok(panel.section("绘图").querySelector(".result").hasClass("good"));
+	assert.ok(!("reasoning_effort" in up.requests.find(req => req.url.endsWith("/images/generations")).body));
+	panel.type(panel.input("绘图", "模型"), "future-thinker");
+	assert.equal(panel.input("绘图", "思考强度").value, "high");
+	assert.equal(panel.barShown(), false);
+	assert.deepEqual(readSettings(), {});
+});
+
+test("思考能力缓存：相同模型名切换到另一家服务商时不沿用旧服务商的能力，保留 Gemini 的 high", async t => {
+	const chatModel = "gemini-4-hydrogen";
+	const imageModel = "gemini-nano-banana-3";
+	const png = fakePng(64, 64);
+	const up = await startFakeProvider({
+		other: req =>
+			req.url.endsWith(":generateContent")
+				? { body: { candidates: [{ content: { parts: [{ inlineData: { mimeType: "image/png", data: bytesToBase64(png) } }] } }] } }
+				: { body: { data: [{ id: chatModel, thinking: false }, { id: imageModel, thinking: false }] } },
+	});
+	t.after(() => up.close());
+	const panel = await openPanel({ args: { ...RELAY, RelayURL: up.url + "/v1", RelayModel: chatModel, GeminiModel: chatModel, GeminiKey: "k", ThinkingLevel: "high", ImageProvider: "relay", ImageModel: imageModel, ImageThinkingLevel: "high" } });
+	const previousRoute = surge.route;
+	surge.route = url => url.replace("https://generativelanguage.googleapis.com", up.url);
+	t.after(() => {
+		surge.route = previousRoute;
+	});
+	for (const card of ["对话模型", "绘图"]) {
+		panel.cardButton(card, "选择").click();
+		await panel.settle();
+		panel.button("取消").click();
+		assert.match(panel.value(card, "思考强度"), /接口返回该模型不支持思考/);
+	}
+	panel.choose(panel.select("对话模型", "服务商"), "gemini");
+	panel.choose(panel.select("绘图", "服务商"), "gemini");
+	assert.equal(panel.value("对话模型", "思考强度"), "高 (high)");
+	assert.equal(panel.value("绘图", "思考强度"), "高 (high)");
+	panel.button("保存").click();
+	await panel.settle();
+	assert.equal(panel.value("绘图", "思考强度"), "高 (high)");
+	panel.button("画一张试试").click();
+	await panel.settle();
+	assert.ok(panel.section("绘图").querySelector(".result").hasClass("good"));
+	const request = up.requests.find(req => req.url.endsWith(":generateContent"));
+	assert.deepEqual(request.body.generationConfig, { responseModalities: ["IMAGE"], thinkingConfig: { thinkingLevel: "HIGH" } });
+});
+
+test("思考能力缓存：同一中转修改地址时，聊天和绘图都不再使用旧地址的能力", async t => {
+	const model = "gemini-nano-banana-3";
+	const up = await startFakeProvider({ other: () => ({ body: { data: [{ id: model, thinking: false }] } }) });
+	t.after(() => up.close());
+	const panel = await openPanel({ args: { ...RELAY, RelayURL: up.url + "/v1", RelayModel: model, ImageProvider: "relay", ImageModel: model, ImageThinkingLevel: "high" } });
+	for (const card of ["对话模型", "绘图"]) {
+		panel.cardButton(card, "选择").click();
+		await panel.settle();
+		panel.button("取消").click();
+		assert.match(panel.value(card, "思考强度"), /接口返回该模型不支持思考/);
+	}
+	panel.type(panel.input("对话模型", "地址"), "https://other-relay.test/v1");
+	assert.ok(panel.input("对话模型", "思考强度"), "未知对话模型应回退到手填");
+	assert.equal(panel.value("绘图", "思考强度"), "高 (high)");
+});
+
+test("绘图思考强度：只保存对话模型时，不覆盖 Stash 覆写里的绘图思考强度", async () => {
+	const panel = await openPanel({
+		app: "Stash",
+		args: { ...RELAY, ImageProvider: "relay", ImageModel: "gpt-image-2.6-flare", ImageThinkingLevel: "low" },
+	});
+	assert.match(panel.value("绘图", "思考强度"), /不支持思考强度/);
+	panel.type(panel.input("对话模型", "模型"), "new-chat");
+	panel.button("保存").click();
+	await panel.settle();
+	assert.deepEqual(panel.calls.filter(call => call.action === "save").at(-1).body.set, { RelayModel: "new-chat" });
+	assert.deepEqual(readSettings(), { RelayModel: "new-chat" });
+});
+
+test("绘图思考强度：模型名只有空格时，按服务商默认模型显示并在保存时清理不适用的值", async () => {
+	const panel = await openPanel({ args: { ...RELAY, ImageProvider: "openai", OpenAIKey: "k", ImageModel: "gpt-6.2-sol", ImageThinkingLevel: "low" } });
+	assert.equal(panel.input("绘图", "思考强度").value, "low");
+	panel.type(panel.input("绘图", "模型"), "   ");
+	assert.ok(!panel.input("绘图", "思考强度"), "纯空格应该使用不支持思考强度的默认模型");
+	assert.match(panel.value("绘图", "思考强度"), /不支持思考强度/);
+	panel.button("保存").click();
+	await panel.settle();
+	assert.deepEqual(readSettings(), { ImageModel: "", ImageThinkingLevel: "" });
+	assert.match(panel.value("绘图", "思考强度"), /不支持思考强度/);
+});
+
+test("对话思考强度：纯空格模型名按服务商默认模型显示可用档位", async () => {
+	const panel = await openPanel({ args: { Provider: "openai", OpenAIKey: "k", OpenAIModel: "future-chat", ThinkingLevel: "high" } });
+	assert.equal(panel.input("对话模型", "思考强度").value, "high");
+	panel.type(panel.input("对话模型", "模型"), "   ");
+	assert.ok(panel.select("对话模型", "思考强度"), "应显示默认模型的下拉档位");
+	assert.equal(panel.value("对话模型", "思考强度"), "高 (high)");
+});
+
+test("中转改图：默认关闭，保存时绑定绘图地址，可以撤销", async () => {
+	const panel = await openPanel({ args: { ...RELAY, ImageProvider: "relay", ImageModel: "img" } });
+	panel.go("模型");
+	assert.equal(panel.switchOf("中转改图").getAttribute("aria-checked") === "true", false);
+	panel.switchOf("中转改图").click();
+	panel.button("保存").click();
+	await panel.settle();
+	assert.equal(readSettings().ImageEditURL, RELAY.RelayURL);
+	assert.equal(panel.switchOf("中转改图").getAttribute("aria-checked") === "true", true);
+	panel.switchOf("中转改图").click();
+	panel.button("保存").click();
+	await panel.settle();
+	assert.ok(!readSettings().ImageEditURL);
+});
+
+test("异步绘图：面板切换协议、只提交、手动取回", async t => {
+	const png = fakePng(64, 64, 500);
+	const up = await startFakeProvider({
+		other: req => req.url.endsWith("/async")
+			? { status: 202, body: { task_id: "draw1", status: "processing" } }
+			: { body: { task_id: "draw1", status: "completed", result: { data: [{ b64_json: bytesToBase64(png) }] } } },
+	});
+	t.after(() => up.close());
+	const panel = await openPanel({ args: { ...RELAY, RelayURL: up.url, ImageProvider: "relay", ImageModel: "img" } });
+	panel.go("模型");
+	panel.choose(panel.select("绘图", "绘图协议"), "sub2api");
+	panel.choose(panel.select("绘图", "自动轮询"), "0");
+	panel.button("画一张试试").click();
+	await panel.settle();
+	assert.match(panel.section("绘图").textContent, /正在生成/);
+	panel.button("取回").click();
+	await panel.settle();
+	assert.equal(panel.section("绘图").querySelector("img").attrs.src, "data:image/png;base64," + bytesToBase64(png));
+	assert.deepEqual(up.requests.map(r => r.url), ["/v1/images/generations/async", "/v1/images/tasks/draw1"]);
 });

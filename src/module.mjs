@@ -4,6 +4,7 @@ import { ENTRY_PATH, IMAGE_HOST, OAUTH_HOST, PATTERNS, SIRI_HOST } from "./const
 const NAME = "Siri 大模型";
 const AUTHOR = "baby";
 const HOMEPAGE = "https://github.com/XiaoMengXinX/siri-llm";
+const ICON = "https://raw.githubusercontent.com/XiaoMengXinX/siri-llm/main/icons/siri-llm.png";
 const HOSTS = [SIRI_HOST, OAUTH_HOST, IMAGE_HOST];
 /** iOS 设置里「千问 > 反馈与申诉」打开的地址，会直接跳到设置面板（Stash 磁贴点一下就到） */
 const ENTRY_URL = `https://${OAUTH_HOST}${ENTRY_PATH}`;
@@ -21,13 +22,13 @@ const WHAT = "把 Siri 的通用问答和画图改成用你自己的大模型，
 const MODELS = "支持 Grok / Claude / ChatGPT / Gemini / DeepSeek 和 OpenAI 兼容中转，设置面板里还能添加自己的服务商。";
 
 /** 脚本的地址：给了前缀就是网址，没给就是文件名（和模块放在同一个目录里用） */
-const scriptUrl = (scriptBase, version) => name => {
+const scriptUrl = (scriptBase, version = "") => name => {
 	const file = `SiriLLM.${name}.js`;
-	return scriptBase ? `${scriptBase.replace(/\/+$/, "")}/${file}?v=${encodeURIComponent(version)}` : file;
+	return scriptBase ? `${scriptBase.replace(/\/+$/, "")}/${file}?v=${version}` : file;
 };
 
-/** 图标地址：脚本前缀末尾的 /dist 换成 /docs/icon.png；前缀不是这个形状（或没给）就没有图标 */
-const iconUrl = scriptBase => (/\/dist\/*$/.test(scriptBase) ? scriptBase.replace(/\/dist\/*$/, "/docs/icon.png") : "");
+/** 图标地址：脚本前缀以 /dist 结尾才写，固定是仓库里的 icons/siri-llm.png；前缀不是这个形状（或没给）就没有图标 */
+const iconUrl = scriptBase => (/\/dist\/*$/.test(scriptBase) ? ICON : "");
 
 /**
  * 生成 Surge 模块（.sgmodule）的文本。
@@ -84,7 +85,7 @@ function loonArgument({ name, value, options, desc }) {
 
 /**
  * 生成 Loon 插件（.lpx）的文本。没有面板：Loon 没有能显示脚本内容的面板。
- * @param {{version:string,date:string,scriptBase?:string}} options date 是 YYYY-MM-DD HH:mm:ss；scriptBase 同 renderModule
+ * @param {{date:string,scriptBase?:string}} options date 是 YYYY-MM-DD HH:mm:ss；scriptBase 同 renderModule
  * @returns {string} 插件文件内容
  */
 export function renderLoon({ version, date, scriptBase = "" }) {
@@ -100,7 +101,7 @@ export function renderLoon({ version, date, scriptBase = "" }) {
 		`#!desc=${WHAT}${MODELS}密钥和模型名可以在插件参数里填，也可以在设置面板里改：iOS 设置 > 千问 > 反馈与申诉。`,
 		`#!author=${AUTHOR}`,
 		"#!tag=AI",
-		"#!system=ios",
+		"#!system=iOS,iPadOS,macOS",
 		"#!loon_version=3.5.1(978)",
 		`#!homepage=${HOMEPAGE}`,
 		...(icon ? [`#!icon=${icon}`] : []),
@@ -121,7 +122,7 @@ export function renderLoon({ version, date, scriptBase = "" }) {
 /**
  * 生成 Quantumult X 重写（.quanx.conf）的文本，给「远程重写」引用：只有规则和 hostname 行，不能带 [rewrite_local] / [mitm] 段头。没有参数、没有面板：设置都在网页设置面板里改。
  * 需要请求体的用 script-analyze-echo-response（它会等请求体），其余用 script-echo-response。
- * @param {{version:string,scriptBase?:string}} options scriptBase 同 renderModule
+ * @param {{scriptBase?:string}} options scriptBase 同 renderModule
  * @returns {string} 重写文件内容
  */
 export function renderQuanX({ version, scriptBase = "" }) {
@@ -208,6 +209,39 @@ export function renderStash({ version, date, scriptBase = "" }) {
 		"",
 		"script-providers:",
 		...providers,
+		"",
+	].join("\n");
+}
+
+/**
+ * 生成 Shadowrocket 模块（.sgmodule）的文本。
+ * 没有 Surge 的 [Panel]、#!arguments 和 argument=，设置都在网页设置面板里改；脚本用 WebView 引擎（小火箭 2.2.78 起支持）。
+ * 写法：参数紧凑无空格、script-path 紧跟 pattern、requires-body=true。
+ * @param {{version:string,date:string,scriptBase?:string}} options scriptBase 同 renderModule
+ * @returns {string} 模块文件内容
+ */
+export function renderShadowrocket({ version, date, scriptBase = "" }) {
+	const at = scriptUrl(scriptBase, version);
+	const icon = iconUrl(scriptBase);
+	const scripts = HOOKS.map(({ name, pattern, body, binary, timeout }) => {
+		const options = ["type=http-request", `pattern=${pattern}`, `script-path=${at(name)}`, ...(body ? ["requires-body=true", `max-size=${body}`] : []), ...(binary ? ["binary-body-mode=1"] : []), `timeout=${timeout}`, "engine=webview"];
+		return `SiriLLM.${name} = ${options.join(",")}`;
+	});
+	return [
+		`#!name=${NAME}`,
+		`#!desc=${WHAT}${MODELS}密钥和模型名在设置面板里填写：iOS 设置 > 千问 > 反馈与申诉。`,
+		`#!author=${AUTHOR}`,
+		"#!system=ios",
+		"#!category=AI",
+		`#!version=${version}`,
+		`#!date=${date}`,
+		...(icon ? [`#!icon=${icon}`] : []),
+		"",
+		"[Script]",
+		...scripts,
+		"",
+		"[MITM]",
+		`hostname = %APPEND% ${HOSTS.join(", ")}`,
 		"",
 	].join("\n");
 }

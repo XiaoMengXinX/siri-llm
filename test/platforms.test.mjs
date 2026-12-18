@@ -4,16 +4,16 @@ import { test } from "node:test";
 import { ARGUMENTS } from "../src/arguments.mjs";
 import { bundleOptions } from "../bundle-options.mjs";
 import { ENTRY_PATH, IMAGE_HOST, OAUTH_HOST, PATTERNS, SIRI_HOST } from "../src/constants.mjs";
-import { renderLoon, renderModule, renderQuanX, renderStash } from "../src/module.mjs";
+import { renderLoon, renderModule, renderQuanX, renderShadowrocket, renderStash } from "../src/module.mjs";
 
 /**
- * 四个工具的配置文件：写法对照用户自己的去广告模块（芒果TV、优酷的 .lpx / .quanx.conf / .stoverride），
+ * 五个工具的配置文件：写法对照各工具格式（.sgmodule / .lpx / .quanx.conf / .stoverride / .shadowrocket.sgmodule），
  * 并且彼此对得上：拦截地址、主机名、超时、参数、脚本文件名。
  */
 const BASE = "https://raw.example.com/me/repo/main/dist";
-const ICON = "https://raw.example.com/me/repo/main/docs/icon.png";
+const ICON = "https://raw.githubusercontent.com/XiaoMengXinX/siri-llm/main/icons/siri-llm.png";
 const options = { version: "1.2.3", date: "2026-11-05 03:12:00", scriptBase: BASE };
-const files = { Surge: renderModule(options), Loon: renderLoon(options), "Quantumult X": renderQuanX(options), Stash: renderStash(options) };
+const files = { Surge: renderModule(options), Loon: renderLoon(options), "Quantumult X": renderQuanX(options), Stash: renderStash(options), Shadowrocket: renderShadowrocket(options) };
 const HOSTS = [SIRI_HOST, OAUTH_HOST, IMAGE_HOST];
 const HOOKS = ["request", "account", "image", "web"];
 const names = ARGUMENTS.map(({ name }) => name);
@@ -43,7 +43,7 @@ const surgeHook = name => {
 	return { timeout: Number(/timeout=(\d+)/.exec(line)[1]), body: line.includes("requires-body=1"), binary: line.includes("binary-body-mode=1") };
 };
 
-test("四个文件：没有 emoji、制表符、回车、行尾空格，结尾只有一个换行", () => {
+test("五个文件：没有 emoji、制表符、回车、行尾空格，结尾只有一个换行", () => {
 	for (const [app, text] of Object.entries(files)) {
 		assert.ok(!/\p{Extended_Pictographic}/u.test(text), `${app} 不能有 emoji`);
 		assert.ok(!/\t|\r| \n/.test(text), `${app} 不能有制表符、回车、行尾空格`);
@@ -60,7 +60,7 @@ test("Loon：元信息的顺序和写法同用户的 .lpx（#!key=value，等号
 	assert.ok(header.includes(`#!icon=${ICON}`));
 	assert.ok(header.includes("#!name=Siri 大模型"));
 	assert.ok(header.includes("#!author=baby"));
-	assert.ok(header.includes("#!system=ios"));
+	assert.ok(header.includes("#!system=iOS,iPadOS,macOS"));
 	assert.ok(header.includes("#!loon_version=3.5.1(978)"));
 	assert.ok(header.includes("#!date=2026-11-05 03:12:00"));
 	assert.deepEqual(lines(files.Loon).filter(line => /^\[.*\]$/.test(line)), ["[Argument]", "[Script]", "[MitM]"]);
@@ -92,7 +92,7 @@ test("Loon [Argument]：每个参数一行、顺序和参数表一致；输入�
 	}
 	assert.deepEqual(
 		declared.filter(item => item.select).map(item => item.name),
-		["Provider", "RelayFormat", "SiriActions", "WebSearch", "XSearch", "ReadURL", "EnableChat", "EnableCompose", "EnableVision", "EnableAccount", "LogLevel"],
+		["Provider", "RelayFormat", "WebSearch", "XSearch", "ReadURL", "SiriActions", "ImageProtocol", "ImageWait", "EnableChat", "EnableCompose", "EnableVision", "EnableAccount", "LogLevel"],
 	);
 	assert.ok(!/(?:^|\n)\w+ = (?:switch|number)/.test(files.Loon), "开关用 1 / 0 的下拉，值保持文字，和 Surge 一致");
 });
@@ -217,16 +217,47 @@ test("Stash：script-providers 里有每个脚本和磁贴用到的名字，地�
 	assert.ok(all.indexOf("tiles:") > all.indexOf("http:") && all.indexOf("script-providers:") > all.indexOf("tiles:"));
 });
 
-test("四个文件里的主机名一样、拦截地址都是 constants 里的那四条、脚本文件名都是打包出来的那几个", () => {
+test("Shadowrocket：元信息紧凑写法（#!key=value），没有 [Panel]、#!arguments 和 argument=；[Script] 紧凑无空格、参数与 Surge 一致、每个脚本都用 WebView 引擎", () => {
+	const header = lines(files.Shadowrocket).filter(line => line.startsWith("#!"));
+	assert.deepEqual(
+		header.map(line => /^#!([a-z_]+)=\S/.exec(line)?.[1]),
+		["name", "desc", "author", "system", "category", "version", "date", "icon"],
+	);
+	assert.ok(header.includes(`#!icon=${ICON}`));
+	assert.ok(header.includes("#!name=Siri 大模型"));
+	assert.ok(header.includes("#!author=baby"));
+	assert.ok(header.includes("#!system=ios"));
+	assert.ok(header.includes("#!version=1.2.3"));
+	assert.ok(header.includes("#!date=2026-11-05 03:12:00"));
+	assert.deepEqual(lines(files.Shadowrocket).filter(line => /^\[.*\]$/.test(line)), ["[Script]", "[MITM]"]);
+	for (const forbidden of ["[Panel]", "#!arguments", "argument="]) assert.ok(!files.Shadowrocket.includes(forbidden), `Shadowrocket 不能包含 ${forbidden}`);
+
+	const scripts = section(files.Shadowrocket, "[Script]");
+	assert.equal(scripts.length, HOOKS.length);
+	for (const [index, line] of scripts.entries()) {
+		const name = HOOKS[index];
+		const hook = surgeHook(name);
+		const match = new RegExp(`^SiriLLM\\.${name} = type=http-request,pattern=(\\S+),script-path=(\\S+?)(,requires-body=true,max-size=(\\d+))?(,binary-body-mode=1)?,timeout=(\\d+),engine=webview$`).exec(line);
+		assert.ok(match, `格式不对：${line}`);
+		assert.equal(match[1], PATTERNS[name]);
+		assert.equal(match[2], `${BASE}/SiriLLM.${name}.js?v=1.2.3`);
+		assert.equal(Boolean(match[3]), hook.body, `${name} 读请求体`);
+		assert.equal(Boolean(match[5]), hook.binary, `${name} 二进制`);
+		assert.equal(Number(match[6]), hook.timeout, `${name} 超时`);
+	}
+});
+
+test("五个文件里的主机名一样、拦截地址都是 constants 里的那四条、脚本文件名都是打包出来的那几个", () => {
 	const hostLists = {
 		Surge: /hostname = %APPEND% (.*)/.exec(files.Surge)[1],
 		Loon: section(files.Loon, "[MitM]")[0].slice("hostname = ".length),
 		"Quantumult X": lines(files["Quantumult X"]).find(line => line.startsWith("hostname = ")).slice("hostname = ".length),
 		Stash: HOSTS.join(", "),
+		Shadowrocket: /hostname = %APPEND% (.*)/.exec(files.Shadowrocket)[1],
 	};
 	for (const [app, list] of Object.entries(hostLists)) assert.equal(list, HOSTS.join(", "), app);
 	for (const pattern of Object.values(PATTERNS)) {
-		for (const app of ["Surge", "Loon", "Quantumult X"]) assert.ok(files[app].includes(pattern), `${app} 缺少 ${pattern}`);
+		for (const app of ["Surge", "Loon", "Quantumult X", "Shadowrocket"]) assert.ok(files[app].includes(pattern), `${app} 缺少 ${pattern}`);
 		assert.ok(files.Stash.includes(`'${pattern}'`));
 	}
 	const bundled = new Set(Object.keys(bundleOptions.entryPoints).map(name => `${name}.js`));
@@ -236,22 +267,33 @@ test("四个文件里的主机名一样、拦截地址都是 constants 里的那
 });
 
 test("脚本路径：不给网址前缀就是文件名；前缀末尾有斜杠也不会出现双斜杠", () => {
-	const local = { loon: renderLoon({ version: "1", date: "d" }), quanx: renderQuanX({ version: "1" }), stash: renderStash({ version: "1", date: "d" }) };
+	const local = { loon: renderLoon({ date: "d" }), quanx: renderQuanX({}), stash: renderStash({ version: "1", date: "d" }), shadowrocket: renderShadowrocket({ version: "1", date: "d" }) };
 	for (const name of HOOKS) {
 		assert.ok(local.loon.includes(`script-path=SiriLLM.${name}.js,`), `Loon ${name}`);
 		assert.ok(local.quanx.includes(` SiriLLM.${name}.js\n`), `QX ${name}`);
 		assert.ok(local.stash.includes(`    url: SiriLLM.${name}.js\n`), `Stash ${name}`);
+		assert.ok(local.shadowrocket.includes(`script-path=SiriLLM.${name}.js,`), `Shadowrocket ${name}`);
 	}
-	const slash = { loon: renderLoon({ version: "1", date: "d", scriptBase: `${BASE}/` }), quanx: renderQuanX({ version: "1", scriptBase: `${BASE}/` }), stash: renderStash({ version: "1", date: "d", scriptBase: `${BASE}/` }) };
+	const slash = {
+		loon: renderLoon({ date: "d", scriptBase: `${BASE}/` }),
+		quanx: renderQuanX({ scriptBase: `${BASE}/` }),
+		stash: renderStash({ version: "1", date: "d", scriptBase: `${BASE}/` }),
+		shadowrocket: renderShadowrocket({ version: "1", date: "d", scriptBase: `${BASE}/` }),
+	};
 	for (const [app, text] of Object.entries(slash)) {
-		assert.ok(text.includes(`${BASE}/SiriLLM.request.js?v=1`), app);
+		assert.ok(text.includes(`${BASE}/SiriLLM.request.js`), app);
 		assert.ok(!/[^:]\/\/SiriLLM/.test(text) && !text.includes("dist//"), `${app} 不能有双斜杠`);
 	}
 });
 
-test("图标：给了脚本前缀就写本仓库图标地址，没给就不写；Quantumult X 没有图标字段", () => {
-	const expected = { Surge: `#!icon = ${ICON}`, Loon: `#!icon=${ICON}`, Stash: `icon: '${ICON}'` };
-	const render = scriptBase => ({ Surge: renderModule({ version: "1", date: "d", scriptBase }), Loon: renderLoon({ version: "1", date: "d", scriptBase }), Stash: renderStash({ version: "1", date: "d", scriptBase }) });
+test("图标：脚本前缀以 /dist 结尾才写仓库的图标地址，其余情况不写；Quantumult X 没有图标字段", () => {
+	const expected = { Surge: `#!icon = ${ICON}`, Loon: `#!icon=${ICON}`, Stash: `icon: '${ICON}'`, Shadowrocket: `#!icon=${ICON}` };
+	const render = scriptBase => ({
+		Surge: renderModule({ version: "1", date: "d", scriptBase }),
+		Loon: renderLoon({ date: "d", scriptBase }),
+		Stash: renderStash({ version: "1", date: "d", scriptBase }),
+		Shadowrocket: renderShadowrocket({ version: "1", date: "d", scriptBase }),
+	});
 	for (const scriptBase of [BASE, `${BASE}/`]) {
 		for (const [app, text] of Object.entries(render(scriptBase))) assert.ok(lines(text).includes(expected[app]), `${app} 前缀 ${scriptBase}`);
 	}
@@ -261,8 +303,8 @@ test("图标：给了脚本前缀就写本仓库图标地址，没给就不写�
 	assert.ok(!/icon/i.test(files["Quantumult X"]));
 });
 
-test("docs/icon.png：PNG 格式、正方形、带透明通道", () => {
-	const png = readFileSync(new URL("../docs/icon.png", import.meta.url));
+test("icons/siri-llm.png：PNG 格式、正方形、带透明通道", () => {
+	const png = readFileSync(new URL("../icons/siri-llm.png", import.meta.url));
 	assert.deepEqual([...png.subarray(0, 8)], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 	const width = png.readUInt32BE(16);
 	assert.equal(png.readUInt32BE(20), width);
@@ -270,9 +312,10 @@ test("docs/icon.png：PNG 格式、正方形、带透明通道", () => {
 	assert.equal(png[25], 6, "颜色类型 6 是 RGBA");
 });
 
-test("说明：Loon 提到插件参数和设置面板的入口，Stash 提到覆写参数、设置面板的入口和磁贴；都不再说 Surge 的面板", () => {
+test("说明：Loon 提到插件参数和设置面板的入口，Stash 提到覆写参数、设置面板的入口和磁贴，Shadowrocket 只提设置面板；都不再说 Surge 的面板", () => {
 	const desc = text => lines(text).find(line => line.startsWith("#!desc") || line.startsWith("desc:"));
 	assert.ok(desc(files.Loon).includes("插件参数") && desc(files.Loon).includes("iOS 设置 > 千问 > 反馈与申诉"));
 	assert.ok(desc(files.Stash).includes("覆写参数") && desc(files.Stash).includes("磁贴") && desc(files.Stash).includes("iOS 设置 > 千问 > 反馈与申诉"));
-	for (const app of ["Loon", "Stash"]) assert.ok(!files[app].includes("Surge"), `${app} 的文件里不该出现 Surge`);
+	assert.ok(desc(files.Shadowrocket).includes("设置面板") && desc(files.Shadowrocket).includes("iOS 设置 > 千问 > 反馈与申诉"));
+	for (const app of ["Loon", "Stash", "Shadowrocket"]) assert.ok(!files[app].includes("Surge"), `${app} 的文件里不该出现 Surge`);
 });

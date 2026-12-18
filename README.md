@@ -9,6 +9,7 @@
   <img src="https://img.shields.io/badge/Loon-%E6%94%AF%E6%8C%81-blue?style=flat-square" alt="Loon">
   <img src="https://img.shields.io/badge/Quantumult%20X-%E6%94%AF%E6%8C%81-brightgreen?style=flat-square" alt="Quantumult X">
   <img src="https://img.shields.io/badge/Stash-%E6%94%AF%E6%8C%81-purple?style=flat-square" alt="Stash">
+  <img src="https://img.shields.io/badge/Shadowrocket-%E6%94%AF%E6%8C%81-red?style=flat-square" alt="Shadowrocket">
 </p>
 
 > 原作者为baby（Yu9191）。本仓库从[githubdulong/Script的siri-llm子目录](https://github.com/githubdulong/Script/tree/master/BabyBackup/siri-llm)独立维护，保留原项目的MIT许可。
@@ -41,6 +42,10 @@ https://raw.githubusercontent.com/XiaoMengXinX/siri-llm/main/Siri.LLM.stoverride
 
 Stash 5.0及以上版本支持在覆写详情里编辑参数。
 
+### Shadowrocket 模块
+
+https://raw.githubusercontent.com/XiaoMengXinX/siri-llm/main/Siri.LLM.shadowrocket.sgmodule
+
 ## 打开方法
 
 - **Stash** 用户可以直接点首页的「Siri 大模型」磁贴，打开Web设置面板。
@@ -56,7 +61,7 @@ Stash 5.0及以上版本支持在覆写详情里编辑参数。
 
 ## 更新订阅
 
-从1.8.0起，四个平台的远程脚本地址都带有版本参数，例如`SiriLLM.web.js?v=1.8.0`。**订阅地址保持不变**，更新模块、插件、远程重写或覆写即可获取新的脚本地址。
+从1.8.0起，各个平台的远程脚本地址都带有版本参数，例如`SiriLLM.web.js?v=1.8.0`。**订阅地址保持不变**，更新模块、插件、远程重写或覆写即可获取新的脚本地址。
 
 Surge和Stash的脚本默认每天更新一次。要立即使用新版，可以在更新模块或覆写后手动刷新脚本。
 
@@ -72,7 +77,9 @@ Surge和Stash的脚本默认每天更新一次。要立即使用新版，可以�
 - **[识屏添加日程](docs/USAGE.md#siri-系统操作)** 打开海报，对Siri说「把屏幕上的活动添加到日历」。如果看到单场预览，核对后回复「确认」或「取消」。有多个场次时，在同一段对话里说「把第二场添加到日历」。
 - **[提醒事项和备忘录](docs/USAGE.md#siri-系统操作)** 可以直接说「明天上午九点提醒我取票」或「把刚才的回答保存到备忘录」。
 - **[自定义系统操作](docs/USAGE.md#自定义系统操作)** 在「提示词」页调整模型提取日程、提醒事项和备忘录的方式。在「Siri 执行指令模板（高级）」中编辑并预览交给Siri的指令。
-- **[绘图](docs/USAGE.md#画图)** 在「模型」→「绘图」里选择服务商和绘图模型。让Siri画图还需要对话模型支持工具调用。
+- **[绘图和改图](docs/USAGE.md#画图)** 在「模型」→「绘图」里选择服务商和绘图模型。支持参考图改图、连续改图、Sub2API 异步绘图；让Siri画图还需要对话模型支持工具调用。
+- **[思考强度](docs/USAGE.md#模块参数)** 可分别调整对话和绘图模型的思考档位，面板会按模型能力给出可选值。
+- **[视觉智能联网](docs/USAGE.md#视觉智能)** 相机识图可按需联网并附来源卡片；上游不支持联网时自动退回普通识图。
 
 系统操作需要模型支持工具调用，识屏还需要模型支持图片。只有Siri在当轮提供设备工具时，脚本才能提交操作。系统可能直接保存，长标题和场馆名也可能被Siri重新解析。请在对应App里核对结果，再决定是否重试。
 

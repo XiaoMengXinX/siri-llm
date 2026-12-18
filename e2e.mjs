@@ -12,12 +12,14 @@ import { createSurge } from "./test/surge-env.mjs";
  *   E2E_PROVIDER=deepseek E2E_KEY=你的密钥 node e2e.mjs
  *   E2E_PROVIDER=relay E2E_URL=https://example.com/v1 E2E_MODEL=gpt-4o E2E_KEY=你的密钥 node e2e.mjs "你想问的话"
  *   E2E_PROVIDER=deepseek E2E_KEY=对话密钥 E2E_IMAGE_PROVIDER=openai E2E_IMAGE_KEY=画图密钥 node e2e.mjs "画一只小企鹅"
+ *   E2E_PROVIDER=deepseek E2E_KEY=你的密钥 E2E_WEB_SEARCH=1 node e2e.mjs "今天有什么科技新闻"
  *
  * 环境变量：
  *   E2E_PROVIDER      对话用哪一家（默认 grok）；E2E_KEY 密钥；E2E_MODEL 模型名（可选）
- *   E2E_URL、E2E_FORMAT   仅 relay：地址和格式（openai / anthropic）
+ *   E2E_URL、E2E_FORMAT   仅 relay：地址和格式（openai / responses / anthropic）
  *   E2E_IMAGE_PROVIDER    画图用哪一家（grok / openai / gemini / relay），不设就不画图；E2E_IMAGE_MODEL 模型名（可选）
  *   E2E_IMAGE_KEY         画图那一家的密钥；和对话是同一家时可以不设
+ *   E2E_WEB_SEARCH        设成 1 打开联网搜索（支持的接口见 docs/USAGE.md），会列出回答附带的来源
  *
  * 会依次演示：问一句话 → 模块里「账号信息」脚本显示什么名字 → 面板点一下刷新后的样子；
  * 生成了图片的话，还会用「本地图片」脚本把图取回来存到临时目录。
@@ -34,6 +36,7 @@ const question = process.argv[2] ?? "嘿Siri，用一句话介绍你自己，并
 const args = { Provider: provider, [`${preset.arg}Key`]: process.env.E2E_KEY ?? "" };
 if (process.env.E2E_MODEL) args[`${preset.arg}Model`] = process.env.E2E_MODEL;
 if (provider === "relay") Object.assign(args, { RelayURL: process.env.E2E_URL ?? "", RelayFormat: process.env.E2E_FORMAT ?? "openai" });
+if (process.env.E2E_WEB_SEARCH === "1") args.WebSearch = "1";
 const imageProvider = process.env.E2E_IMAGE_PROVIDER;
 if (imageProvider) {
 	args.ImageProvider = imageProvider;
@@ -59,6 +62,7 @@ function runBundle(file, extra) {
 
 const DELTA = "session.response.choices[].items[].message.content[].text.value.delta";
 const IMAGE_ADDED = "session.response.choices[].items[].image_generator_call.images[].added";
+const CITATION = "session.response.choices[].items[].message.content[].text.annotations[].added";
 const body = JSON.stringify({ input: [{ type: "message", message: { role: "user", content: [{ type: "text", text: question }] } }] });
 const started = Date.now();
 const out = await runBundle("SiriLLM.request.js", { $request: { url: "https://prod-yabuli.qianwen.com/v1/sessions/responses", method: "POST", headers: {}, body } });
@@ -76,6 +80,9 @@ console.log(`服务商：${preset.label}    用时：${seconds} 秒    事件数
 console.log(`响应头：${JSON.stringify(out.response.headers)}`);
 console.log("回答：");
 console.log(parsed.content.slice(0, 400));
+
+const citations = events.filter(event => CITATION in event).map(event => event[CITATION].annotation.url_citation);
+if (citations.length) console.log(`\n来源（${citations.length} 条）：\n${citations.map(item => `  ${item.title}  ${item.url}`).join("\n")}`);
 
 if (imageEvent) {
 	const url = imageEvent[IMAGE_ADDED].image.url;

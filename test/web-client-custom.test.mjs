@@ -56,15 +56,15 @@ test("模板列表：分「通用」「常用服务」「本机」三组，每�
 	const label = id => FORMATS.find(item => item.id === id).label;
 	assert.deepEqual(
 		panel.templateItems(),
-		TEMPLATES.map(item => [item.name, [item.name === label(item.format) ? "" : label(item.format), item.note || item.url.replace(/^https?:\/\//, "")].filter(Boolean).join(" / ")]),
+		TEMPLATES.map(item => [item.name, [item.name === label(item.format) ? "" : label(item.format), item.note || item.url.replace(/^https?:\/\//, "")].filter(Boolean).join(" · ")]),
 	);
 	assert.deepEqual(
 		panel.sheet().findAll(element => element.hasClass("group-title")).map(element => element.textContent),
 		["通用", "常用服务", "本机"],
 	);
-	assert.deepEqual(panel.templateItems().find(([name]) => name === "OpenRouter"), ["OpenRouter", "OpenAI 兼容 / 一个密钥用很多家的模型"]);
-	assert.deepEqual(panel.templateItems().find(([name]) => name === "Mistral"), ["Mistral", "OpenAI 兼容 / api.mistral.ai/v1"]);
-	assert.deepEqual(panel.templateItems().find(([name]) => name === "MiniMax（Claude 格式）"), ["MiniMax（Claude 格式）", "Claude 格式 / 国内，用 Claude 格式"]);
+	assert.deepEqual(panel.templateItems().find(([name]) => name === "OpenRouter"), ["OpenRouter", "OpenAI 兼容 · 一个密钥用很多家的模型"]);
+	assert.deepEqual(panel.templateItems().find(([name]) => name === "Mistral"), ["Mistral", "OpenAI 兼容 · api.mistral.ai/v1"]);
+	assert.deepEqual(panel.templateItems().find(([name]) => name === "MiniMax（Claude 格式）"), ["MiniMax（Claude 格式）", "Claude 格式 · 国内，用 Claude 格式"]);
 	assert.deepEqual(panel.templateItems().find(([name]) => name === "OpenAI Responses"), ["OpenAI Responses", "走 /responses 接口"], "名字和格式名一样时，说明里不重复写格式");
 });
 
@@ -73,7 +73,7 @@ test("选一个模板：新建一份并选用它（只是草稿），对话模�
 	panel.go("模型");
 	await addFrom(panel, "OpenRouter");
 	assert.equal(panel.sheet(), null, "选完就收起");
-	assert.deepEqual(panel.labels(CARD), ["服务商", "名称", "接口格式", "地址", "模型", "密钥", "高级选项"]);
+	assert.deepEqual(panel.labels(CARD), ["服务商", "名称", "接口格式", "地址", "模型", "思考强度", "密钥", "高级选项"]);
 	assert.equal(panel.value(CARD, "服务商"), "OpenRouter");
 	assert.equal(panel.input(CARD, "名称").value, "OpenRouter");
 	assert.equal(panel.value(CARD, "接口格式"), "OpenAI 兼容");
@@ -190,7 +190,7 @@ test("高级选项：默认折叠，摘要写「默认」；点开有识图能�
 	panel.row(CARD, "高级选项").click();
 	assert.equal(panel.row(CARD, "高级选项").getAttribute("aria-expanded"), "true");
 	assert.match(panel.section(CARD).querySelector(".foot").textContent, /「长度字段」只在设置了回答长度上限时才会用到。/);
-	assert.deepEqual(panel.labels(CARD), ["服务商", "名称", "接口格式", "地址", "模型", "密钥", "高级选项", "识图能力", "User-Agent", "长度字段"]);
+	assert.deepEqual(panel.labels(CARD), ["服务商", "名称", "接口格式", "地址", "模型", "思考强度", "密钥", "高级选项", "识图能力", "User-Agent", "长度字段"]);
 	assert.equal(panel.value(CARD, "识图能力"), "自动（按能识图处理）");
 	assert.equal(panel.input(CARD, "User-Agent").attrs.placeholder, USER_AGENT);
 	assert.equal(panel.value(CARD, "长度字段"), "默认（max_tokens）");
@@ -261,7 +261,7 @@ test("删除：先确认，点取消什么都不变；新建还没保存的删�
 	await panel.settle();
 	assert.equal(panel.barShown(), false, "新建的没保存过，删掉就什么都没留下");
 	assert.equal(panel.value(CARD, "服务商"), "Grok");
-	assert.deepEqual(panel.labels(CARD), ["服务商", "模型", "密钥"]);
+	assert.deepEqual(panel.labels(CARD), ["服务商", "模型", "思考强度", "密钥"]);
 });
 
 test("删除已经保存的：只改草稿，点「放弃」能恢复，点「保存」才真的删（设置和密钥都清掉，选用的服务商退回 Grok，指向它的绘图也取消）", async t => {
@@ -316,7 +316,7 @@ test("Provider 还指着一份已经删掉的自定义服务商：下拉框显�
 	assert.match(panel.section(CARD).querySelector(".foot").textContent, /这个服务商已经删除了，请重新选一家。/);
 
 	panel.choose(panel.select(CARD, "服务商"), "claude");
-	assert.deepEqual(panel.labels(CARD), ["服务商", "模型", "密钥"]);
+	assert.deepEqual(panel.labels(CARD), ["服务商", "模型", "思考强度", "密钥"]);
 	assert.equal(panel.barCount(), "1 项未保存");
 });
 
@@ -374,7 +374,7 @@ test("用自定义服务商画图：和对话是同一份时共用密钥；「�
 	panel.row(CARD, "高级选项").click();
 	panel.type(panel.areaOf(CARD, "额外请求头"), "X-A: 1");
 	panel.choose(panel.select("绘图", "服务商"), optionValue(panel.select("绘图", "服务商"), "OpenAI 兼容"));
-	assert.deepEqual(panel.labels("绘图"), ["服务商", "模型"], "和对话是同一份，不用再填一遍密钥");
+	assert.deepEqual(panel.labels("绘图"), ["服务商", "模型", "思考强度", "中转改图", "绘图协议"], "和对话是同一份，不用再填一遍密钥");
 	assert.match(panel.section("绘图").querySelector(".foot").textContent, /和对话用的是同一把密钥/);
 	assert.equal(panel.input("绘图", "模型").attrs.placeholder, "必填");
 
@@ -384,7 +384,7 @@ test("用自定义服务商画图：和对话是同一份时共用密钥；「�
 	await panel.settle();
 	const result = panel.section("绘图").querySelector(".result");
 	assert.ok(result.hasClass("good"));
-	assert.match(result.querySelector(".meta").textContent, /^成功 \/ \d+\.\d 秒 \/ OpenAI 兼容 \/ img-1 \/ 64×48/);
+	assert.match(result.querySelector(".meta").textContent, /^成功 · \d+\.\d 秒 · OpenAI 兼容 · img-1 · 64×48 · \d+ KB/);
 	assert.equal(up.requests[0].url, "/v1/images/generations");
 	assert.equal(up.requests[0].headers.authorization, "Bearer sk-draw-1");
 	assert.equal(up.requests[0].headers["x-a"], "1");
@@ -457,7 +457,7 @@ test("测试连接：用还没保存的自定义服务商（Responses 格式）�
 	await panel.settle();
 	const result = panel.section("测试连接").querySelector(".result");
 	assert.ok(result.hasClass("good"));
-	assert.match(result.querySelector(".meta").textContent, /^成功 \/ 未收到联网记录 \/ \d+\.\d 秒 \/ OpenAI Responses \/ gpt-x$/);
+	assert.match(result.querySelector(".meta").textContent, /^成功 · \d+\.\d 秒 · OpenAI Responses · gpt-x$/);
 	assert.equal(result.querySelector(".reply").textContent, "来自 Responses 的回答");
 	assert.equal(up.requests[0].url, "/v1/responses");
 	assert.equal(up.requests[0].headers["x-title"], "Siri");

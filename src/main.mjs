@@ -1,18 +1,19 @@
 import { actionFor, actionPrompt, calendarOptions, clarifyCalendar, continuePreview, deviceCommand, hasDeviceAssistant, prepareAction, screenTool } from "./actions.mjs";
 import { secondsLeft } from "./budget.mjs";
 import { BLANK_REFINEMENTS, composeSystem, splitCompose } from "./compose.mjs";
-import { resolveConfig, TOOL_DEFAULTS } from "./config.mjs";
+import { defaultSystemPrompt, resolveConfig, TOOL_DEFAULTS } from "./config.mjs";
 import { FEATURE_NAMES, identifyFeature, isEnabled } from "./features.mjs";
 import { headerOf } from "./headers.mjs";
-import { IMAGE_TOOL, generateImage, publishImage } from "./image.mjs";
+import { IMAGE_TOOL, canEditImages, generateImage, publishImage, sourceImages } from "./image.mjs";
+import { imageTasks, isImageQuery, pendingText, runImageTask } from "./image-tasks.mjs";
 import { callModel, imageRejected, toolsRejected } from "./llm.mjs";
 import { complete, log, setLogLevel } from "./log.mjs";
 import { notify } from "./notify.mjs";
 import { APP, FIX_HINT, PARAMS } from "./platform.mjs";
-import { citedAnswer, screenConfig } from "./search.mjs";
 import { finishAction, recallConversation, rememberConversation } from "./session.mjs";
 import { loadArgs } from "./settings.mjs";
 import { IMAGE_GONE, SIRI_VISION_MODEL_ID, buildComposeBody, buildDeviceCall, buildSiriBody, buildSiriImageBody, deriveSummary, describeShape, detectRequest, newChoiceId, newSessionId, parseSiriRequest, sessionIdOf, stripImages, userText } from "./siri.mjs";
+import { screenConfig } from "./search.mjs";
 import { recordPass, recordRequest } from "./state.mjs";
 import { noVisionText, visionSummary } from "./vision.mjs";
 
@@ -70,28 +71,32 @@ function readRequest(raw, headers) {
 }
 
 /**
- * 仅启用画图时保留普通对话重试。搜索工具被拒绝时直接提示。
+ * 请求模型。上游不接受工具时一级一级去掉再试：画图和联网都带着的话，先只去掉联网工具（画图照旧），还不行再全去掉（这时只能聊天，不能画图、不能联网搜索）。
  * @param {object} cfg resolveConfig 的成功结果
  * @param {object[]} input 内部消息
- * @param {object[]|undefined} tools 可以让模型调用的工具
+ * @param {{tools?:object[],serverTools?:object[],system?:string}} options 工具与可选系统提示词覆盖
  * @param {() => number} left 还剩多少秒
- * @returns {Promise<{text:string,toolCalls:object[]}>} 模型的回答
+ * @returns {Promise<{text:string,toolCalls:object[],annotations?:object[]}>} 模型的回答
  */
-async function askModel(cfg, input, tools, left) {
-	try {
-		return await callModel(cfg, input, { tools, search: cfg.search, timeout: left() });
-	} catch (error) {
-		if (cfg.search || !tools?.length || tools.some(t => t.name !== IMAGE_TOOL.name) || !toolsRejected(error) || left() < MIN_SECONDS) throw error;
-		log.warn("模型或中转不支持工具调用，改用普通对话（这样不能画图）");
-		return callModel(cfg, input, { timeout: left() });
+async function askModel(cfg, input, { tools, serverTools, system, requireTool }, left) {
+	const steps = [{ tools, serverTools, requireTool }];
+	if (tools && serverTools) steps.push({ tools });
+	if (tools || serverTools) steps.push({});
+	for (const [index, step] of steps.entries()) {
+		try {
+			return await callModel(cfg, input, { ...step, ...(system !== undefined && { system }), timeout: left() });
+		} catch (error) {
+			if (index === steps.length - 1 || !toolsRejected(error) || left() < MIN_SECONDS) throw error;
+			log.warn(steps[index + 1].tools ? "上游不接受联网搜索工具，这次不联网（画图照常）" : "模型或中转不支持工具调用，改用普通对话（不能画图，也不能联网搜索）");
+		}
 	}
 }
 
 /**
- * 模型决定要画图后：请求画图接口，把图片存到本地，拿到给 Siri 的图片地址。
+ * 模型决定要画图或改图后：请求画图接口，把图片存到本地，拿到给 Siri 的图片地址。
  * @param {object} cfg resolveConfig 的成功结果
- * @param {object[]} messages 内部消息（取不到画图描述时用用户说的话）
- * @param {{arguments:{prompt?:string,caption?:string}}} call 模型的工具调用
+ * @param {object[]} messages 内部消息（取不到画图描述时用用户说的话；改图时从里取出参考照片）
+ * @param {{arguments:{prompt?:string,caption?:string,use_input_images?:boolean}}} call 模型的工具调用
  * @param {string} replyText 模型同时说的话（可能为空）
  * @param {() => number} left 还剩多少秒
  * @returns {Promise<object>} 本次结果
@@ -102,8 +107,19 @@ async function drawImage(cfg, messages, call, replyText, left) {
 	const fail = reason => ({ ok: false, kind: "image", text: lines("画图失败", `绘图：${cfg.image.label} · ${cfg.image.model}`, `原因：${reason}`), error: reason });
 	if (!prompt) return fail("模型没有给出画图的描述。");
 	if (left() < MIN_SECONDS) return fail(`等待时间不够了，请在${PARAMS}里把 Timeout 调大一些。`);
+	const hasLatestPhoto = Boolean(messages.at(-1)?.parts.some(part => part.type === "image"));
+	const hasPrevGenerated = Boolean(messages.at(-2)?.role === "assistant" && messages.at(-2)?.parts.some(part => part.type === "image_ref"));
+	const useInput = call.arguments?.use_input_images === true || (call.arguments?.use_input_images !== false && (hasLatestPhoto || hasPrevGenerated) && canEditImages(cfg.image));
+	let images = useInput ? sourceImages(messages) : [];
+	if (images.length) log.info(`改图：附带原图 ${images.length} 张`);
 	try {
-		const bytes = await generateImage(cfg.image, prompt, { timeout: left(), policy: cfg.policy });
+		// 发出请求后即释放本地引用，避免旧图 base64 与新图解码/落盘重叠占满代理扩展内存
+		const pending = cfg.image.protocol
+			? runImageTask(cfg.image, { prompt, timeout: left(), policy: cfg.policy, images })
+			: generateImage(cfg.image, prompt, { timeout: left(), policy: cfg.policy, images });
+		images = null;
+		const bytes = await pending;
+		if (!bytes) return { ok: true, kind: "text", text: pendingText };
 		return { ok: true, kind: "image", text: caption, image: { ...publishImage(bytes), prompt } };
 	} catch (error) {
 		return fail(reasonOf(error));
@@ -129,34 +145,57 @@ async function compose(cfg, messages, started) {
 }
 
 /**
- * 处理视觉智能（相机识图）：用户消息里只有一张照片。模型不能识图时直接说明、不去问模型；能识图就用视觉智能提示词，不带任何工具。
+ * 处理视觉智能（相机识图）：用户消息里只有一张照片。模型不能识图时直接说明、不去问模型；能识图就用视觉智能提示词，开启联网搜索时附带来源卡片（不画图）。
  * @param {object} cfg resolveConfig 的成功结果
  * @param {object[]} messages 内部消息
  * @param {number} started 开始时间（毫秒），用来算还剩多少时间
- * @returns {Promise<{ok:boolean,kind:"text",text:string,error?:string}>} 本次结果；失败时 text 是给用户看的说明
+ * @returns {Promise<{ok:boolean,kind:"text",text:string,annotations?:object[],error?:string}>} 本次结果；失败时 text 是给用户看的说明
  */
 async function see(cfg, messages, started) {
 	if (!cfg.vision) return { ok: false, kind: "text", text: noVisionText(cfg), error: "当前模型不支持识图" };
+	const left = () => secondsLeft(started, cfg.timeout);
 	try {
-		const reply = await callModel(cfg, messages, { system: cfg.visionPrompt, timeout: secondsLeft(started, cfg.timeout) });
+		const reply = await askModel(cfg, messages, { serverTools: cfg.serverTools, system: cfg.visionPrompt }, left);
 		const text = reply.text.trim();
-		return text ? { ok: true, kind: "text", text } : failure(cfg, "模型没有返回内容。");
+		return text ? { ok: true, kind: "text", text, ...(reply.annotations && { annotations: reply.annotations }) } : failure(cfg, "模型没有返回内容。");
 	} catch (error) {
 		return failure(cfg, reasonOf(error), imageHint(error));
 	}
 }
 
+/** 服务端联网工具与画图工具不能同请求共存时，由模型自主触发联网搜索的轻量路由工具 */
+const SEARCH_TOOL = {
+	name: "search_web",
+	description: "上网搜索最新或实时信息。当用户询问新闻、天气、日期事件、价格、汇率、赛事、近期动态，或任何超出你知识范围、需要联网核实的实时事实时调用，不要靠猜测回答。",
+	parameters: {
+		type: "object",
+		properties: { query: { type: "string", description: "用于联网搜索的关键词" } },
+		required: ["query"],
+	},
+};
+const PROMPT_SEARCH = "用户询问最新新闻、天气、价格、汇率、赛事等实时信息或不确定的事实时，调用 search_web 工具上网搜索。";
+
 /**
- * 处理对话、绘图和本轮允许的系统操作。
+ * 处理一次问话：先问模型，如果模型要画图再去画；当联网与画图不能同请求共存时，由模型在首轮自主选择调用 generate_image 或 search_web，不做硬编码词表校验。
  * @param {object} cfg resolveConfig 的成功结果
  * @param {object[]} messages 内部消息
  * @param {number} started 开始时间（毫秒），用来算还剩多少时间
- * @param {object|null} action 当前请求允许的系统操作
- * @param {object} args 当前设置
- * @returns {Promise<{ok:boolean,kind:"text"|"image"|"action",text:string,error?:string,image?:object,template?:string,fields?:object,contentReference?:string}>} 本次结果；失败时 text 是给用户看的说明
+ * @returns {Promise<{ok:boolean,kind:"text"|"image",text:string,annotations?:object[],error?:string,image?:object}>} 本次结果；失败时 text 是给用户看的说明；annotations 是联网搜索的来源引用
  */
 async function converse(cfg, messages, started, action, args) {
-	const withImage = messages.at(-1).parts.some(p => p.type === "image");
+	if (cfg.image?.protocol && isImageQuery(userText(messages))) {
+		const latest = imageTasks(cfg.image)[0];
+		if (!latest) return { ok: true, kind: "text", text: "当前服务没有可取回的绘图任务。" };
+		try {
+			const bytes = await runImageTask(cfg.image, { id: latest.id, timeout: cfg.timeout, policy: cfg.policy });
+			if (!bytes) return { ok: true, kind: "text", text: pendingText };
+			return { ok: true, kind: "image", text: "这是刚才的图片。", image: { ...publishImage(bytes), prompt: "取回图片" } };
+		} catch (error) {
+			return failure(cfg, reasonOf(error));
+		}
+	}
+	const left = () => secondsLeft(started, cfg.timeout);
+	const withImage = messages.at(-1)?.parts.some(part => part.type === "image") ?? false;
 	if (action?.screen && !withImage) {
 		const text = "Siri 没有传来屏幕图片，日程尚未保存。请打开活动页面，重新唤起 Siri 识别屏幕。";
 		return { ok: false, kind: "text", text, error: text };
@@ -165,24 +204,32 @@ async function converse(cfg, messages, started, action, args) {
 	const unavailable = "Siri 本轮未开放系统操作，未保存。可以先查询详情，再直接向 Siri 追问。";
 	if (action?.unavailable && !withImage) return { ok: false, kind: "text", text: unavailable, error: unavailable };
 	const extracting = action?.clarifying || action?.preview || (withImage && action?.tool?.name === "create_calendar_event");
-	if (action) cfg = { ...cfg, system: actionPrompt(action, args, extracting, cfg.system) };
-	if (extracting) cfg = screenConfig(cfg);
-	const tools = cfg.image?.ok && !action ? [IMAGE_TOOL] : [];
-	if (action?.tool) tools.push(extracting ? screenTool(action.tool) : action.tool);
+	if (action) cfg = { ...cfg, system: actionPrompt(action, args ?? {}, extracting, cfg.system) };
 	if (extracting) {
+		cfg = screenConfig(cfg);
 		let start = messages.length - 1;
-		while (start >= 2 && messages[start - 1].calendarQuestionId && !messages[start].parts.some(p => p.type === "image")) start -= 2;
-		if (!cfg.vision || !messages[start].parts.some(p => p.type === "image")) return failure(cfg, "原图已不可用，请重新识别屏幕。");
+		while (start >= 2 && messages[start - 1].calendarQuestionId && !messages[start].parts.some(part => part.type === "image")) start -= 2;
+		if (!cfg.vision || !messages[start].parts.some(part => part.type === "image")) return failure(cfg, "原图已不可用，请重新识别屏幕。");
 		messages = messages.slice(start);
 	}
-	const left = () => secondsLeft(started, cfg.timeout);
-	const input = cfg.vision ? messages : stripImages(messages);
 	const fail = reason => failure(cfg, reason);
+	const canDraw = cfg.image?.ok === true && !action;
+	const split = Boolean(cfg.toolsExclusive && canDraw && cfg.serverTools);
+	const isDefaultDrawPrompt = cfg.system === defaultSystemPrompt(true);
+	const input = cfg.vision ? messages : stripImages(messages);
+	const tools = canDraw ? (split ? [IMAGE_TOOL, SEARCH_TOOL] : [IMAGE_TOOL]) : [];
+	if (action?.tool) tools.push(extracting ? screenTool(action.tool) : action.tool);
+	const serverTools = split || (action?.tool && cfg.toolsExclusive) ? undefined : cfg.serverTools;
+	const system = split && isDefaultDrawPrompt ? `${cfg.system}\n${PROMPT_SEARCH}` : undefined;
 
 	let reply;
 	try {
-		reply = await askModel(cfg, input, tools, left);
-		if (action?.tool) {
+		reply = await askModel(cfg, input, { tools: tools.length ? tools : undefined, serverTools, system, requireTool: extracting }, left);
+	} catch (error) {
+		return failure(cfg, reasonOf(error), imageHint(error));
+	}
+	if (action?.tool) {
+		try {
 			const selected = reply.toolCalls.find(item => item.name === action.tool.name);
 			if (selected) {
 				if (extracting && reply.toolCalls.every(item => item.name === selected.name)) return calendarOptions(action, reply.toolCalls);
@@ -191,18 +238,27 @@ async function converse(cfg, messages, started, action, args) {
 			}
 			if (extracting) return clarifyCalendar(reply);
 			if (!reply.toolCalls.length && /[?\uFF1F]$/.test(reply.text.trim())) {
-				return { kind: "text", ok: true, text: reply.text, actionQuestion: action.tool.name };
+				return { kind: "text", ok: true, text: reply.text, actionQuestion: action.tool.name, ...(reply.annotations && { annotations: reply.annotations }) };
 			}
 			return fail("未提交系统操作。请补充具体信息，并确认模型支持工具调用。");
+		} catch (error) {
+			return failure(cfg, reasonOf(error));
 		}
-	} catch (error) {
-		return failure(cfg, reasonOf(error), imageHint(error));
 	}
-	const call = reply.toolCalls.find(item => item.name === IMAGE_TOOL.name);
-	if (call && tools.includes(IMAGE_TOOL)) return drawImage(cfg, messages, call, reply.text, left);
-	const text = citedAnswer(reply);
-	if (action?.unavailable) return { ok: true, kind: "text", text: lines(text, unavailable) };
-	return text ? { ok: true, kind: "text", text } : fail("模型没有返回内容。");
+	const drawCall = reply.toolCalls.find(item => item.name === IMAGE_TOOL.name);
+	if (drawCall && tools.includes(IMAGE_TOOL)) return drawImage(cfg, messages, drawCall, reply.text, left);
+	if (split && reply.toolCalls.some(item => item.name === SEARCH_TOOL.name)) {
+		if (left() < MIN_SECONDS) return reply.text.trim() ? { ok: true, kind: "text", text: reply.text.trim() } : fail(`等待时间不够了，请在${PARAMS}里把 Timeout 调大一些。`);
+		log.info("联网意图：本次改用服务端联网搜索");
+		try {
+			reply = await askModel(cfg, input, { serverTools: cfg.serverTools, system: isDefaultDrawPrompt ? defaultSystemPrompt(false) : undefined }, left);
+		} catch (error) {
+			return failure(cfg, reasonOf(error), imageHint(error));
+		}
+	}
+	const text = reply.text.trim();
+	if (action?.unavailable) return { ok: true, kind: "text", text: lines(text, unavailable), ...(reply.annotations && { annotations: reply.annotations }) };
+	return text ? { ok: true, kind: "text", text, ...(reply.annotations && { annotations: reply.annotations }) } : fail("模型没有返回内容。");
 }
 
 /**
@@ -230,9 +286,9 @@ function openSession(url, asked) {
  */
 function buildBody({ mode, feature, contentKey, outcome, messages, continueUrl, session }) {
 	if (mode === "compose") return buildComposeBody({ text: outcome.text, refinements: outcome.refinements ?? BLANK_REFINEMENTS, contentKey, continueUrl, session });
-	if (feature === "vision") return buildSiriBody({ text: outcome.text, continueUrl, summary: visionSummary(outcome.text), model: SIRI_VISION_MODEL_ID, session });
+	if (feature === "vision") return buildSiriBody({ text: outcome.text, continueUrl, summary: visionSummary(outcome.text), model: SIRI_VISION_MODEL_ID, session, annotations: outcome.annotations });
 	const summary = deriveSummary(messages);
-	return outcome.ok && outcome.kind === "image" ? buildSiriImageBody({ ...outcome.image, caption: outcome.text, summary, continueUrl, session }) : buildSiriBody({ text: outcome.text, continueUrl, summary, session });
+	return outcome.ok && outcome.kind === "image" ? buildSiriImageBody({ ...outcome.image, caption: outcome.text, summary, continueUrl, session }) : buildSiriBody({ text: outcome.text, continueUrl, summary, session, annotations: outcome.annotations });
 }
 
 /**
@@ -260,48 +316,54 @@ export async function run() {
 
 		const { mode, contentKey, feature } = request;
 		const actionsEnabled = (args.SiriActions ?? TOOL_DEFAULTS.SiriActions) === "1";
+		const cfg = resolveConfig(args);
+		const continueUrl = cfg.site || FALLBACK_SITE;
+
+		// Siri 执行设备操作后会发回 tool_call_outputs。只接受匹配会话、choice 和调用 ID 的回执。
 		if (request.outputs) {
 			const id = sessionIdOf(globalThis.$request?.url);
-			const result = finishAction(id, request.choiceId, request.outputs);
+			const result = id ? finishAction(id, request.choiceId, request.outputs) : null;
 			if (!result && (!isEnabled(args, feature) || !actionsEnabled)) return finish({});
 			const text = result?.text ?? "没有匹配的系统操作回执，请检查设备上的记录。";
-			const cfg = resolveConfig(args);
 			recordRequest({ ok: !!result?.ok, kind: "action", feature, provider: cfg.provider, model: cfg.model, label: cfg.label, ms: result?.ms ?? 0, chars: text.length, error: result?.ok ? undefined : text });
-			const body = buildSiriBody({ text, contentKey, summary: "系统操作", continueUrl: cfg.site || FALLBACK_SITE, session: id ? { id, resumed: true } : undefined });
-			return respond(body);
+			log.info(`系统操作回执 ${result?.ok ? "成功" : "失败"}`);
+			return respond(buildSiriBody({ text, contentKey, summary: "系统操作", continueUrl, session: id ? { id, resumed: true } : undefined }));
 		}
 		if (!isEnabled(args, feature)) {
 			log.info(`${FEATURE_NAMES[feature]}已在设置里关闭，原样放行`);
 			recordPass(feature);
 			return finish({});
 		}
+
 		const { session, messages } = openSession(globalThis.$request?.url, request.messages);
-		const cfg = resolveConfig(args);
 		if (mode === "chat" && actionsEnabled) request.action = actionFor(request.available, messages, request.choiceId);
 		const started = Date.now();
 		const handler = mode === "compose" ? compose : feature === "vision" && !request.action ? see : converse;
 		const previous = messages.at(-2)?.draft;
 		const continued = request.action?.local ?? continuePreview(request.action, previous, request.choiceId);
 		const outcome = continued ?? (cfg.ok ? await handler(cfg, messages, started, request.action, args) : { ok: false, kind: "text", text: lines("还没配置好", `原因：${cfg.error}`, `处理：${FIX_HINT}`), error: cfg.error });
-		const continueUrl = cfg.site || FALLBACK_SITE;
+
 		if (outcome.kind === "action") {
 			const { command, error } = deviceCommand(outcome, args);
 			if (error) return respond(buildSiriBody({ text: error + "未提交给 Siri。", session, continueUrl, contentKey, summary: "系统操作" }));
-			const { body, id, choiceId } = buildDeviceCall({ command, session, continueUrl });
-			if (rememberConversation(session.id, messages, Date.now(), { id, choiceId, started, confirmation: outcome.text })) {
+			const deviceCall = buildDeviceCall({ command, session, continueUrl });
+			if (rememberConversation(session.id, messages, Date.now(), { id: deviceCall.id, choiceId: deviceCall.choiceId, started, confirmation: outcome.text })) {
 				log.info("已交给 Siri，等待系统操作回执");
-				return respond(body);
+				return respond(deviceCall.body);
 			}
-			const text = "无法保存操作状态，未提交给 Siri。";
-			return respond(buildSiriBody({ text, session, continueUrl, contentKey, summary: "系统操作" }));
+			return respond(buildSiriBody({ text: "无法保存操作状态，未提交给 Siri。", session, continueUrl, contentKey, summary: "系统操作" }));
 		}
+
 		const ms = Date.now() - started;
 		recordRequest({ ok: outcome.ok, kind: outcome.kind, feature, provider: cfg.provider, label: cfg.label, model: cfg.model, ms, chars: outcome.text.length, error: outcome.error });
 		log.info(`${outcome.kind === "image" ? "绘图" : ACTION[feature]} ${cfg.label ?? "-"} ${cfg.model ?? "-"} ${outcome.ok ? "成功" : `失败：${outcome.error}`} · ${ms} 毫秒 · ${outcome.text.length} 字`);
 
 		if (outcome.ok) {
+			// 模型看不见照片就不存：存了也用不上，还占着本地存储；生成图只存本地引用，供追问连续改图使用
 			const talk = cfg.vision ? messages : stripImages(messages, IMAGE_GONE);
-			const answer = { role: "assistant", parts: [{ type: "text", text: outcome.text }] };
+			const assistantParts = [{ type: "text", text: outcome.text }];
+			if (outcome.kind === "image" && outcome.image?.id) assistantParts.push({ type: "image_ref", id: outcome.image.id, mime: outcome.image.mime });
+			const answer = { role: "assistant", parts: assistantParts };
 			if (outcome.actionQuestion) {
 				session.choiceId = newChoiceId();
 				answer.choiceId = session.choiceId;
@@ -316,13 +378,12 @@ export async function run() {
 				}
 				const saved = rememberConversation(session.id, [...talk, answer]);
 				const text = saved ? outcome.text : "无法保留日程信息，请重新识别屏幕。";
-				return respond(buildSiriBody({ text, session, continueUrl, summary: outcome.calendarQuestion ? "确认场次" : "日程预览", model: feature === "vision" ? SIRI_VISION_MODEL_ID : undefined }));
+				return respond(buildSiriBody({ text, session, continueUrl, summary: outcome.calendarQuestion ? "确认场次" : "日程预览", model: feature === "vision" ? SIRI_VISION_MODEL_ID : undefined, annotations: outcome.annotations }));
 			}
 			rememberConversation(session.id, [...talk, answer]);
 		}
 
-		const body = buildBody({ mode, feature, contentKey, outcome, messages, continueUrl, session });
-		respond(body);
+		respond(buildBody({ mode, feature, contentKey, outcome, messages, continueUrl, session }));
 	} catch (error) {
 		log.error(reasonOf(error));
 		// 已经交出响应之后才出的错，请求并没有放行，不用通知

@@ -9,15 +9,17 @@ import { USER_AGENT } from "./constants.mjs";
 import { CUSTOM_FIELDS, FORMATS, MAX_CUSTOM, TEMPLATES, customName, parseIds, parseProviderId } from "./custom.mjs";
 import { describeFeatures } from "./features.mjs";
 import { generateImage, inspectImage } from "./image.mjs";
+import { imageTasks, pendingText, runImageTask } from "./image-tasks.mjs";
 import { failureText } from "./llm.mjs";
-import { isChatModel, listModels } from "./models.mjs";
+import { isChatModel, listModelsWithMeta } from "./models.mjs";
 import { describeEntry, describeTest } from "./panel.mjs";
 import { DEFAULT_PROVIDER, PROVIDERS, resolveProviderName } from "./providers.mjs";
-import { answerParts } from "./search.mjs";
 import { clearSettings, loadArgs, readSettings, saveSettings } from "./settings.mjs";
 import { isSettingName, normalizeValues } from "./settings-rules.mjs";
 import { readState, recordTest, resetStats } from "./state.mjs";
 import { testModel } from "./test-model.mjs";
+import { THINKING_CATALOG } from "./thinking.mjs";
+import { isGeminiURL } from "./urls.mjs";
 import { DEFAULT_VISION_PROMPT } from "./vision.mjs";
 
 /**
@@ -56,10 +58,10 @@ const SECRET_NAMES = new Set(Object.values(PROVIDERS).map(({ arg }) => `${arg}Ke
 
 /**
  * 给前端用的服务商清单。
- * @returns {{id:string,label:string,arg:string,model:string,relay:boolean,balance:boolean,image:{model:string}|null}[]} 服务商
+ * @returns {{id:string,label:string,arg:string,format:string,model:string,relay:boolean,balance:boolean,image:{model:string}|null}[]} 服务商
  */
 const describeProviders = () =>
-	Object.entries(PROVIDERS).map(([id, { label, arg, model, image }]) => ({ id, label, arg, model, relay: id === "relay", balance: supportsBalance({ provider: id }), image: image ? { model: image.model } : null }));
+	Object.entries(PROVIDERS).map(([id, { label, arg, format, model, image }]) => ({ id, label, arg, format, model, relay: id === "relay", balance: supportsBalance({ provider: id }), image: image ? { model: image.model } : null }));
 
 /**
  * 把配置的结果整理成给前端看的一小段（不含密钥）。
@@ -102,8 +104,10 @@ export function buildView() {
 	values.ImageProvider = resolveProviderName(args.ImageProvider ?? "") ?? values.ImageProvider;
 	const format = String(values.RelayFormat ?? "").toLowerCase();
 	values.RelayFormat = format === "claude" ? "anthropic" : format || "openai";
-	// 开关统一成 1 / 0（没填、填空都是打开）
+	// 开关统一成 1 / 0（接管项没填、填空都是打开；联网搜索只有填 1 才是打开）
 	for (const item of features) values[item.arg] = item.enabled ? "1" : "0";
+	values.WebSearch = (args.WebSearch ?? DEFAULTS.WebSearch) === "1" ? "1" : "0";
+	values.SiriActions = (args.SiriActions ?? DEFAULTS.SiriActions) === "1" ? "1" : "0";
 	// 自定义服务商：编号清单和每一份的设置；密钥和上面一样，只给「有没有填」和遮住的样子
 	const customIds = parseIds(args.CustomIds);
 	values.CustomIds = customIds.join(",");
@@ -145,8 +149,10 @@ export function buildView() {
 		formats: FORMATS,
 		customFields: CUSTOM_FIELDS,
 		templates: TEMPLATES,
+		thinkingCatalog: THINKING_CATALOG,
 		features,
 		stats,
+		imageTasks: imageTasks(resolveImageConfig(args)),
 		history: records.map(describeEntry),
 		config: summarize(cfg, resolveImageConfig(args)),
 		status: {
@@ -213,9 +219,9 @@ async function test({ values, prompt }) {
 	const cfg = resolveConfig(draftArgs(values));
 	if (!cfg.ok) return { ok: false, error: plain(cfg.error) };
 	const text = typeof prompt === "string" ? prompt.trim().slice(0, 2000) : "";
-	const { reply, searched, sources, ...result } = await testModel(cfg, { ...(text && { text }), timeout: Math.min(cfg.timeout, WAIT.test) });
+	const { reply, sources, ...result } = await testModel(cfg, { ...(text && { text }), timeout: Math.min(cfg.timeout, WAIT.test) });
 	recordTest(result);
-	return { ok: result.ok, label: cfg.label, model: cfg.model, ms: result.ms, ...(result.ok ? { reply, ...(cfg.search && { searched, parts: answerParts(reply, sources) }) } : { error: result.error }) };
+	return { ok: result.ok, label: cfg.label, model: cfg.model, ms: result.ms, ...(result.ok ? { reply, ...(sources && { sources }) } : { error: result.error }) };
 }
 
 /**
@@ -230,15 +236,16 @@ async function models({ values, target }) {
 		const image = resolveImageConfig(args);
 		if (!image) return { ok: false, error: "还没有选绘图的服务商。" };
 		if (!image.ok) return { ok: false, error: plain(image.error) };
-		// 画图接口是 OpenAI 风格的，列模型也用 OpenAI 的写法
-		source = { ...image, format: "openai", ...(args.Policy && { policy: args.Policy }) };
+		// Google 地址走原生 Gemini 模型列表，其余画图接口走 OpenAI 风格
+		source = { ...image, format: isGeminiURL(image.baseURL) ? "gemini" : "openai", ...(args.Policy && { policy: args.Policy }) };
 	} else {
 		source = resolveConfig(args);
 		if (!source.ok) return { ok: false, error: plain(source.error) };
 	}
 	try {
-		const all = await listModels(source, { timeout: WAIT.models });
-		return target === "image" ? { ok: true, models: all, hidden: [] } : { ok: true, models: all.filter(isChatModel), hidden: all.filter(id => !isChatModel(id)) };
+		const { models: all, meta } = await listModelsWithMeta(source, { timeout: WAIT.models });
+		const extra = Object.keys(meta).length > 0 ? { meta } : {};
+		return target === "image" ? { ok: true, models: all, hidden: [], ...extra } : { ok: true, models: all.filter(isChatModel), hidden: all.filter(id => !isChatModel(id)), ...extra };
 	} catch (error) {
 		return { ok: false, error: failureText(error) };
 	}
@@ -249,7 +256,7 @@ async function models({ values, target }) {
  * @param {{values?:object,prompt?:string}} body values 是草稿；prompt 是画图的描述，不填就画一只小企鹅
  * @returns {Promise<object>} { ok, label, model, ms, mime, width, height, size, b64 | error }
  */
-async function draw({ values, prompt }) {
+async function draw({ values, prompt, taskId }) {
 	const args = draftArgs(values);
 	const image = resolveImageConfig(args);
 	if (!image) return { ok: false, error: "还没有选绘图的服务商。" };
@@ -258,12 +265,15 @@ async function draw({ values, prompt }) {
 	const started = Date.now();
 	const base = { label: image.label, model: image.model };
 	try {
-		const bytes = await generateImage(image, text, { timeout: WAIT.draw, ...(args.Policy && { policy: args.Policy }) });
+		const options = { timeout: WAIT.draw, policy: args.Policy };
+		if (taskId !== undefined && !image.protocol) throw new Error("请先选择原来的异步绘图协议。");
+		const bytes = image.protocol ? await runImageTask(image, { ...options, prompt: text, id: taskId }) : await generateImage(image, text, options);
+		if (!bytes) return { ok: true, pending: true, message: pendingText, tasks: imageTasks(image) };
 		// 和 Siri 里画图走同样的检查，面板上能看到的才是真正能用的
 		const info = inspectImage(bytes);
-		return { ok: true, ...base, ms: Date.now() - started, mime: info.mime, width: info.width, height: info.height, size: bytes.length, b64: bytesToBase64(bytes) };
+		return { ok: true, ...base, tasks: imageTasks(image), ms: Date.now() - started, mime: info.mime, width: info.width, height: info.height, size: bytes.length, b64: bytesToBase64(bytes) };
 	} catch (error) {
-		return { ok: false, ...base, ms: Date.now() - started, error: failureText(error) };
+		return { ok: false, ...base, tasks: imageTasks(image), ms: Date.now() - started, error: failureText(error) };
 	}
 }
 
