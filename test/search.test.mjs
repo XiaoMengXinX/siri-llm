@@ -5,6 +5,7 @@ import { resolveConfig } from "../src/config.mjs";
 import { IMAGE_TOOL, generateImage } from "../src/image.mjs";
 import { buildRequest, parseResponse } from "../src/llm.mjs";
 import { readSettings } from "../src/settings.mjs";
+import { screenConfig } from "../src/search.mjs";
 import { openPanel } from "./panel-harness.mjs";
 import { stubHttp } from "./helpers.mjs";
 
@@ -59,6 +60,19 @@ test("Gemini 联网标记与画图互斥，由主流程按意图切换；原生�
 	assert.equal(result.text, "结果");
 	assert.equal(result.annotations[0].url_citation.url, "https://example.org/");
 	assert.deepEqual(result.toolCalls, [{ name: "generate_image", arguments: { prompt: "ink" } }]);
+});
+
+test("识屏只在确有 Responses 联网配置时切协议，DeepSeek 和普通中转保持兼容", () => {
+	const relay = config("relay", { RelayURL: "https://example.org/v1/chat/completions", RelayModel: "m" });
+	assert.equal(screenConfig(relay).format, "responses");
+	assert.equal(screenConfig(relay).body.tool_choice, "required");
+	assert.equal(screenConfig(relay).serverTools, undefined);
+	const relayOff = config("relay", { RelayURL: "https://example.org/v1/chat/completions", RelayModel: "m", WebSearch: "0" });
+	assert.equal(screenConfig(relayOff).format, "openai");
+	assert.equal(screenConfig(relayOff).body.tool_choice, undefined);
+	const ds = config("deepseek");
+	assert.equal(screenConfig(ds).format, "openai");
+	assert.equal(screenConfig(ds).baseURL, ds.baseURL);
 });
 
 test("OpenAI 兼容中转只有联网请求切到 Responses，画图参数保持有效", () => {
