@@ -106,7 +106,7 @@ test/stash-arguments.test.mjs  按官方文档核对 Stash 覆写参数的声明
 
 - 没设：script-path 是相对路径。把 `Siri.LLM.sgmodule` 和 `dist` 里的五个 `.js` 文件放进 Surge 的配置目录（同一层）。只有 Surge 能这样用，其他平台请使用远程脚本地址。
 
-远程脚本地址会带上 `package.json` 中的版本号，例如 `SiriLLM.web.js?v=1.9.1`。发布新版时先更新版本号再构建，客户端更新配置后就能按新地址下载脚本。
+远程脚本地址会带上 `package.json` 中的版本号，例如 `SiriLLM.web.js?v=1.9.2`。发布新版时先更新版本号再构建，客户端更新配置后就能按新地址下载脚本。
 
 当 `SCRIPT_BASE` 以 `/dist` 结尾时，Surge、Loon、Stash 和 Shadowrocket 的图标地址使用同一仓库的 `/icons/siri-llm.png`。
 
