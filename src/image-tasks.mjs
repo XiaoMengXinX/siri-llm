@@ -24,7 +24,11 @@ const protocols = {
 			const data = JSON.parse(body);
 			if (!validId(data?.task_id)) throw new UpstreamError("异步绘图没有返回有效任务号。");
 			const id = data.task_id;
-			if (data.status === "failed") return { id, status: "failed" };
+			const error = data.result?.error || data.error;
+			if (data.status === "failed" || (data.status === "completed" && error)) {
+				const reason = typeof error === "string" ? error : error?.message;
+				return { id, status: "failed", reason: typeof reason === "string" ? reason.replace(/\s+/g, " ").trim().slice(0, 200) : "" };
+			}
 			if (data.status === "completed") return { id, status: "completed", result: imageResult(data.result) };
 			if (!["processing", "pending", "queued"].includes(data.status)) throw new UpstreamError("无法识别绘图任务状态。");
 			return { id, status: "processing" };
@@ -77,7 +81,7 @@ export async function runImageTask(image, { prompt, images, id, timeout, policy 
 	const until = Date.now() + image.pollSeconds * 1000;
 	let queryNow = !!existing;
 	while (true) {
-		if (task.status === "failed") throw new UpstreamError("异步绘图失败，请查看服务端任务记录。");
+		if (task.status === "failed") throw new UpstreamError(task.reason ? `异步绘图失败：${task.reason}` : "异步绘图失败，请查看服务端任务记录。");
 		if (task.result) {
 			if (left() < 1) return null;
 			return readImageResult(task.result, { timeout: left(), policy });

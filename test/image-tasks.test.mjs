@@ -50,3 +50,24 @@ test("异步接口关闭时不自动改用同步，也不重发提交请求", as
 	assert.equal(up.requests.length, 1);
 	assert.deepEqual(imageTasks(image(up)), []);
 });
+
+test("已完成任务的 result.error 显示上游原因并记录为失败，不保存错误正文", async t => {
+	surge.reset();
+	const result = { error: { message: "图片生成失败，\n  额度不足" } };
+	const up = await startFakeProvider({ other: req => ({ body: req.url.endsWith("/async") ? pending : { ...pending, status: "completed", result } }) });
+	t.after(() => up.close());
+	const cfg = image(up);
+	assert.equal(await runImageTask(cfg, options), null);
+	await assert.rejects(runImageTask(cfg, { id: pending.task_id, timeout: 10 }), /异步绘图失败：图片生成失败， 额度不足/);
+	assert.equal(imageTasks(cfg)[0].status, "failed");
+	assert.doesNotMatch(surge.store.get("SiriLLMImageTasks"), /额度不足/);
+	assert.deepEqual(up.requests.map(req => req.method), ["POST", "GET"]);
+});
+
+test("提交后直接返回的字符串错误也能显示", async t => {
+	surge.reset();
+	const up = await startFakeProvider({ other: () => ({ body: { ...pending, status: "completed", result: { error: "模型不可用" } } }) });
+	t.after(() => up.close());
+	await assert.rejects(runImageTask(image(up), options), /异步绘图失败：模型不可用/);
+	assert.equal(up.requests.length, 1);
+});
