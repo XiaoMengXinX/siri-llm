@@ -12,6 +12,48 @@ const LOOKUP = (() => {
 	return table;
 })();
 
+// 先计算长度，避免带大图的请求体按最坏情况分配三倍内存。
+function utf8Length(text) {
+	let bytes = 0;
+	for (let i = 0; i < text.length; i++) {
+		const code = text.codePointAt(i);
+		if (code < 0x80) bytes++;
+		else if (code < 0x800) bytes += 2;
+		else if (code < 0x10000) bytes += 3;
+		else {
+			bytes += 4;
+			i++;
+		}
+	}
+	return bytes;
+}
+
+/** 代理脚本环境不一定提供 TextEncoder。孤立的代理码元按 U+FFFD 编码。 */
+export function utf8Bytes(text) {
+	const out = new Uint8Array(utf8Length(text));
+	let offset = 0;
+	for (let i = 0; i < text.length; i++) {
+		let code = text.codePointAt(i);
+		if (code < 0x80) out[offset++] = code;
+		else if (code < 0x800) {
+			out[offset++] = 0xc0 | (code >> 6);
+			out[offset++] = 0x80 | (code & 0x3f);
+		} else if (code < 0x10000) {
+			if (code >= 0xd800 && code <= 0xdfff) code = 0xfffd;
+			out[offset++] = 0xe0 | (code >> 12);
+			out[offset++] = 0x80 | ((code >> 6) & 0x3f);
+			out[offset++] = 0x80 | (code & 0x3f);
+		} else {
+			i++;
+			out[offset++] = 0xf0 | (code >> 18);
+			out[offset++] = 0x80 | ((code >> 12) & 0x3f);
+			out[offset++] = 0x80 | ((code >> 6) & 0x3f);
+			out[offset++] = 0x80 | (code & 0x3f);
+		}
+	}
+	return out;
+}
+
 /** 一个字符的 6 位数值；不是 base64 字符（含非 ASCII）时是 255 */
 const sextet = code => (code < 128 ? LOOKUP[code] : 255);
 

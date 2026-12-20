@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { base64ToBytes, bytesToBase64, describeImage, randomHex } from "../src/bytes.mjs";
+import { base64ToBytes, bytesToBase64, describeImage, randomHex, utf8Bytes } from "../src/bytes.mjs";
 import { fakeJpeg, fakePng, fakeWebp } from "./helpers.mjs";
 
 test("base64：各种长度（含补位、跨 3000 字节分段）的编码与 Node 的 Buffer 一致，且能还原", () => {
@@ -51,4 +51,10 @@ test("describeImage：JPEG 前面有别的段（如 EXIF）也能找到尺寸；
 test("randomHex：长度和字符集", () => {
 	assert.match(randomHex(32), /^[0-9a-f]{32}$/);
 	assert.notEqual(randomHex(32), randomHex(32));
+});
+
+test("utf8Bytes：混合文本、编码边界和孤立代理码元与 Buffer 一致", () => {
+	for (const text of ["", "abc", "a你🙂z", "é", "\u007f\u0080\u07ff\u0800\uffff\u{10000}\u{10ffff}", "a\ud83dz", "\udc00\ud800"]) {
+		assert.deepEqual(utf8Bytes(text), new Uint8Array(Buffer.from(text)), text);
+	}
 });

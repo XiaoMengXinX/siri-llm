@@ -1,6 +1,7 @@
 import { $app } from "@nsnanocat/util/lib/app.mjs";
 import { Storage as BaseStorage } from "@nsnanocat/util/polyfill/Storage.mjs";
 import { fetch as baseFetch } from "@nsnanocat/util/polyfill/fetch.mjs";
+import { utf8Bytes } from "./bytes.mjs";
 
 /**
  * 统一从 util（@nsnanocat/util）取用工具，业务代码不直接写 util 的深层路径。
@@ -27,8 +28,26 @@ export class Storage extends BaseStorage {
 	}
 }
 
-/** util 的 fetch；Quantumult X 要字节（binary-mode）时它会丢掉 bodyBytes，这里直接调 $task.fetch 取 */
+// Stash 对字符串使用 chunked，util 又会删除 Content-Length。直接发送固定长度的字节数组。
+function stashFetch({ url, method = "POST", headers = {}, body, timeout = 5, policy, "binary-mode": binaryMode }) {
+	const bytes = typeof body === "string" ? utf8Bytes(body) : body;
+	const clean = Object.fromEntries(Object.entries(headers).filter(([name]) => !/^(?:host|:authority|content-length|transfer-encoding)$/i.test(name)));
+	clean["Content-Length"] = String(bytes.byteLength);
+	if (policy) clean["X-Stash-Selected-Proxy"] = encodeURI(policy);
+	const resource = { url, method, headers: clean, body: bytes, timeout };
+	if (binaryMode) resource["binary-mode"] = true;
+	return new Promise((resolve, reject) => {
+		globalThis.$httpClient[method.toLowerCase()](resource, (error, response, data) => {
+			if (error) return reject(error);
+			const { status } = response;
+			resolve({ ...response, ok: status >= 200 && status < 300, statusCode: status, body: data, ...(binaryMode && { bodyBytes: data }) });
+		});
+	});
+}
+
+/** util 的 fetch；Stash 单独处理 Content-Length；Quantumult X 要字节（binary-mode）时直接调 $task.fetch 取 */
 export function fetch(request) {
+	if ($app === "Stash" && request.body != null) return stashFetch(request);
 	if ($app !== "Quantumult X" || !request["binary-mode"]) return baseFetch(request);
 	const { url, method = "GET", headers, policy, timeout = 5 } = request;
 	return Promise.race([

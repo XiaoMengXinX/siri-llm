@@ -189,6 +189,23 @@ test("Stash：恢复设置写成空串（没有删除接口），读取仍然正
 	assert.equal(state.values.Timeout, "60");
 });
 
+test("Stash：按 UTF-8 实际字节数发送固定长度请求体，保留代理策略", async t => {
+	const up = await startUpstream((_, res) => reply(res, openaiReply("pong")));
+	t.after(() => up.close());
+	const stash = createStash();
+	saveSettings(stash, { ...relaySettings(up), WebSearch: "0", Policy: "香港 01" });
+	const body = JSON.stringify(siriBody([{ type: "text", text: "你好🙂" }]));
+	await run(stash, "SiriLLM.request.js", { body });
+	const call = stash.calls.find(item => item.url === `${up.url}/v1/chat/completions`);
+	assert.equal(Object.prototype.toString.call(call.body), "[object Uint8Array]");
+	assert.equal(call.headers["Content-Length"], String(call.body.byteLength));
+	assert.equal(call.headers["X-Stash-Selected-Proxy"], encodeURI("香港 01"));
+	const [received] = up.requests;
+	assert.equal(received.headers["content-length"], call.headers["Content-Length"]);
+	assert.equal(received.headers["transfer-encoding"], undefined);
+	assert.equal(received.body.messages.at(-1).content, "你好🙂");
+});
+
 test("Stash：配置没填好时提示去覆写参数或设置面板补；本地响应还是 { response }", async () => {
 	const stash = createStash();
 	const out = await run(stash, "SiriLLM.request.js", { body: ask });
