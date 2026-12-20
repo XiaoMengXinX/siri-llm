@@ -49,7 +49,8 @@ https://raw.githubusercontent.com/XiaoMengXinX/siri-llm/main/Siri.LLM.shadowrock
 ## 打开方法
 
 - **Stash** 用户可以直接点首页的「Siri 大模型」磁贴，打开Web设置面板。
-- **所有平台** 都可以从iOS「设置」→「千问」→「反馈与申诉」进入面板。
+- **iOS** 用户可以从「设置」→「千问」→「反馈与申诉」进入面板。
+- **macOS** 用户可以在浏览器中打开[设置面板](https://oauth2-open.qianwen.com/gateway/oauth/banned)。如果Siri提示「千问不可用」，请检查[系统级证书信任](docs/USAGE.md#macos)。
 
 ### 首次配置
 

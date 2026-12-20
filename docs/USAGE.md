@@ -47,6 +47,30 @@ Surge、Loon、Quantumult X、Stash、Shadowrocket 通用：把 Siri 的通用�
 - 设置面板里的「恢复为模块参数」，Loon 叫「恢复为插件参数」，Stash 叫「恢复为覆写参数」，Quantumult X 和 Shadowrocket 叫「恢复为默认值」。
 - Quantumult X 的脚本没法把请求原样放行：接管开关关了、请求看不懂时，脚本自己把原请求重发给千问，再把千问的回答交回去。
 
+## macOS
+
+启用代理配置后，在Mac浏览器中打开[设置面板](https://oauth2-open.qianwen.com/gateway/oauth/banned)。如果浏览器能打开面板，Siri却提示「千问不可用」，且面板请求数一直为0，先检查代理工具的根证书是否已获得系统级信任。
+
+[上游的Shadowrocket实测](https://github.com/SirilLM/siri-llm/commit/b2ee15aa31bb1b609a6027f782606d0f48228372)中，macOS 27.3上的系统扩展 `BlackPowderInferenceExtension` 以 `_modelmanagerd` 身份运行。只在当前用户的「登录」钥匙串信任证书时，系统扩展仍可能拒绝连接。
+
+**系统级信任会影响这台Mac上的所有账户和系统服务。** 仅使用自己配置的代理工具生成的根证书。操作需要管理员权限。
+
+1. 在「钥匙串访问」中核对当前代理根证书的名称和指纹。选中证书，导出为 `~/Downloads/SiriLLM-CA.cer`，只导出证书，私钥留在钥匙串中。
+2. 在终端执行以下命令，授予系统级SSL信任，并在最后一条命令的输出中核对证书名称和策略。
+
+   ```sh
+   sudo security add-trusted-cert -d -r trustRoot -p ssl -k /Library/Keychains/System.keychain ~/Downloads/SiriLLM-CA.cer
+   security dump-trust-settings -d
+   ```
+
+3. 再向Siri提问，检查面板是否记录了请求。
+
+停用代理或重新生成证书时，用原证书文件撤销旧证书的系统级信任。更换证书后，重新核对并信任新证书。
+
+```sh
+sudo security remove-trusted-cert -d ~/Downloads/SiriLLM-CA.cer
+```
+
 ## 模块参数
 
 装好后在 Surge 的模块里点「参数」。想换模型，改 `Provider`（和对应的模型名）就行。
