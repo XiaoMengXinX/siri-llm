@@ -167,7 +167,15 @@ export function clarifyCalendar(reply) {
 
 function listEvents(events) {
 	const preview = describeAction(actions.calendar, true);
-	const drafts = events.map(event => prepareAction(preview, event).draft);
+	const drafts = [];
+	const options = [];
+	for (const event of events) {
+		const result = prepareAction(preview, event);
+		if (!result.ok) return result;
+		drafts.push(result.draft);
+		const { venue } = result.draft.event;
+		options.push({ ...event, mapLocation: venue === event.location ? "" : venue });
+	}
 	const shared = drafts.every(draft => draft.event.title === drafts[0].event.title) ? drafts[0].event.title : "";
 	const rows = events.map((event, i) => {
 		const { details } = drafts[i];
@@ -176,20 +184,39 @@ function listEvents(events) {
 		return (i + 1) + ". " + city + line.replace(/\n/g, "，");
 	});
 	if (shared) rows.unshift(shared);
-	return { kind: "text", ok: true, text: rows.join("\n") + "\n你要添加哪一场？例如「把第二场添加到日历」。", calendarQuestion: true, events };
+	return { kind: "text", ok: true, text: rows.join("\n") + "\n你要添加哪一场？例如「把第二场添加到日历」。", calendarQuestion: true, events: options };
+}
+
+const venueLimit = 80;
+
+function venueName(value) {
+	// 编号展馆属于同一个地点，只合并明确的编号后缀。
+	return field(value).replace(/[,\uff0c] *(Hall +#?\d+[A-Z]?|[0-9\uff10-\uff19]+[A-Z]?[\u53f7\u865f]\u5c55?[\u9986\u9928])$/i, " $1");
+}
+
+function validVenue(name) {
+	if (name === "") return true;
+	if (typeof name !== "string" || [...name].length > venueLimit) return false;
+	// 地点直接进入 Siri 指令。点号仅用于缩写和单词、编号内部。
+	const words = name.replace(/\b(?:[a-z]|st|mt|dr|no)\.(?= |$)|[a-z0-9]\.(?=[a-z0-9])/gi, " ");
+	return /[\p{L}\p{N}]/u.test(name) && /^[\p{L}\p{M}\p{N}\p{Zs}&\uff06'\u2019\xb7\u30fb()\uff08\uff09{}#\uff03/\u2010\u2011\u2013-]+$/u.test(words);
+}
+
+function invalidVenue() {
+	const text = "请核对日程地点。场馆名请控制在" + venueLimit + "个字符以内，避免使用分句标点。";
+	return { kind: "text", ok: false, text, error: text };
 }
 
 function mapName(location, candidate) {
 	if (!/[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(location)) return "";
-	// 编号展馆与场馆名属于同一个地点，去掉两者间的分句标点。
-	const name = field(candidate).replace(/[\uFF0C,] *(Hall +\d+[A-Z]?)$/i, " $1");
-	if (!/^[A-Z0-9][A-Za-z0-9 &'.-]*[A-Za-z0-9]$/.test(name) || create.test(name) || skip.test(name)) return "";
+	let name = venueName(candidate);
+	if (!/^[\p{Lu}0-9][\p{Script=Latin}\p{M}0-9 &\u2019'.()#/-]*[\p{Script=Latin}0-9)]$/u.test(name) || create.test(name) || skip.test(name)) return "";
 	const hall = /(\d+[A-Z]?)\s*[\u53f7\u865f]\s*\u5c55[\u9986\u9928]$/i.exec(location.normalize("NFKC"));
 	if (hall) {
-		const site = name.replace(/ +Hall +\d+[A-Z]?$/i, "");
-		if (/\b(?:expo|cent(?:er|re))$/i.test(site)) return site + " Hall " + hall[1];
+		const site = name.replace(/ +Hall +#?\d+[A-Z]?$/i, "");
+		if (/\b(?:expo|cent(?:er|re))$/i.test(site)) name = site + " Hall " + hall[1];
 	}
-	return /\b(?:hall|arena|dome|stadium|theat(?:er|re)|park|cent(?:er|re)|auditorium|pavilion)\b/i.test(name) ? name : "";
+	return validVenue(name) && /\b(?:hall|arena|dome|stadium|theat(?:er|re)|park|cent(?:er|re)|auditorium|pavilion)\b/i.test(name) ? name : "";
 }
 
 /** 只缓存日历字段。整组校验通过再编号，避免漏掉一场后序号错位。 */
@@ -199,7 +226,7 @@ export function calendarOptions(action, calls) {
 		return [args];
 	}).map(event => {
 		const { title, date, time, endTime, location, city, mapLocation } = event ?? {};
-		return { title: field(title), date, time, endTime, location: field(location), mapLocation: field(mapLocation), city: field(city).replace(/[\r\n]+/g, " ") };
+		return { title: field(title), date, time, endTime, location: venueName(location), mapLocation: field(mapLocation), city: field(city).replace(/[\r\n]+/g, " ") };
 	});
 	if (!events.length) return clarifyCalendar({ text: "", toolCalls: [] });
 	if (events.length === 1) return prepareAction(action, events[0]);
@@ -281,6 +308,7 @@ export function continuePreview(action, previous, choiceId) {
 	if (!previous || !choiceId || previous.choiceId !== choiceId) return;
 	if (action?.confirm && action.tool) {
 		if (!previous.event) return { kind: "text", ok: false, text: "请重新识别屏幕，再选择日历方案。", error: "日程预览版本已变化" };
+		if (!validVenue(previous.event.venue)) return invalidVenue();
 		return calendarAction(previous.event);
 	}
 	if (action?.unavailable && action.calendar && previous.details) return calendarPreview(previous.details, previous.event, true);
@@ -290,8 +318,7 @@ export function continuePreview(action, previous, choiceId) {
 export function prepareAction(action, args) {
 	const title = field(args?.title);
 	const body = field(args?.body);
-	const location = field(args?.location);
-	if (!title || /[\r\n]|\[reference\]/i.test(title + location)) throw new Error("请确认标题和地点格式。");
+	if (!title || /[\r\n]|\[reference\]/i.test(title)) throw new Error("请确认标题格式。");
 	const text = `Siri 已接收请求，请在${action.label}中核对。`;
 	if (action.tool.name === actions.note.name) {
 		if (!body) throw new Error("请说明需要保存的正文。");
@@ -308,6 +335,8 @@ export function prepareAction(action, args) {
 	const day = date ? date.replace(/^(\d+)-0?(\d+)-0?(\d+)$/, "$1年$2月$3日") : "";
 	const when = day + (time ? " " + time : "") + (endTime ? "至" + endTime : "");
 	if (isEvent) {
+		const location = venueName(args.location);
+		if (!validVenue(location)) return invalidVenue();
 		const mapLocation = mapName(location, args.mapLocation);
 		const venue = mapLocation || location;
 		const spoken = day + (time ? spokenTime(time) : "全天") + (endTime ? "至" + spokenTime(endTime) : "");

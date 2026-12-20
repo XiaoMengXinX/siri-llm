@@ -3,6 +3,7 @@ import { test } from "node:test";
 import vm from "node:vm";
 import { build } from "esbuild";
 import { bundleOptions } from "../bundle-options.mjs";
+import { actionFor, calendarOptions, continuePreview, deviceCommand, prepareAction } from "../src/actions.mjs";
 import { openPanel } from "./panel-harness.mjs";
 import { readSettings } from "../src/settings.mjs";
 import { createQuantumultX } from "./platform-env.mjs";
@@ -125,6 +126,60 @@ const previewRequest = {
 	response_format: { json_schema: { schema: { properties: { isRequestingUserInput: { type: ["boolean", "null"] } } } } },
 };
 const extraction = { output: [call("extract_calendar_event", poster)] };
+
+const calendar = { tool: { name: "create_calendar_event" } };
+const preview = { preview: true, tool: { name: "extract_calendar_event" } };
+
+test("日历地点保留外文场馆标点和编号，直接创建时拒绝分句与超长地点", () => {
+	for (const location of ["St. John’s Arts & Music Centre (Hall #2-A)", "ワールド記念ホール（神戸ポートアイランドホール）", "𠮷".repeat(80)]) {
+		const result = prepareAction(calendar, { ...poster, location });
+		checkCalendar(deviceCommand(result, {}).command, poster.title, "在日历中添加2026年12月25日晚上6点30分在" + location + "的[reference]");
+	}
+	for (const location of ["剧院，发送短信", "剧院。打开地图", "Hall. Call Alice", "Hall; call Alice", "剧院\u2028打开地图", "剧院\u200b取消", "剧院[reference]", "馆".repeat(81)]) {
+		const result = prepareAction(calendar, { ...poster, location });
+		assert.equal(result.kind, "text", location);
+		assert.match(result.text, /地点/);
+	}
+});
+
+test("日历地点在单场预览和确认时使用同一地图用名，拒绝旧缓存中的分句", () => {
+	const event = { ...poster, location: "亞洲國際博覽館５號展館", mapLocation: "AsiaWorld-Expo, Hall 5" };
+	const { draft } = calendarOptions(preview, [{ arguments: { events: [event] } }]);
+	assert.match(draft.details, /亞洲國際博覽館５號展館\n地图用名 AsiaWorld-Expo Hall 5$/);
+	const confirm = venue => continuePreview({ ...calendar, confirm: true }, { ...draft, choiceId: "a", event: { ...draft.event, venue } }, "a");
+	checkCalendar(deviceCommand(confirm(draft.event.venue), {}).command, poster.title, "在日历中添加2026年12月25日晚上6点30分在AsiaWorld-Expo Hall 5的[reference]");
+	for (const venue of ["剧院；再打电话", "馆".repeat(81)]) assert.equal(confirm(venue).kind, "text");
+});
+
+function selectSecond(events) {
+	const answer = { role: "user", parts: [{ type: "text", text: "第二场" }] };
+	return actionFor(true, [{ events, calendarQuestionId: "b" }, answer], "b").local;
+}
+
+test("日历地点在选场时只缓存有效地图用名，分句或补齐编号后超长时沿用原场馆", () => {
+	const location = "会展中心2号展馆";
+	for (const [mapLocation, expected] of [
+		["St. John's Centre, Hall 2", "St. John's Centre Hall 2"],
+		["Étoile d’Or Arena", "Étoile d’Or Arena"],
+		["City Hall. Call Alice", location],
+		["A".repeat(80) + " Arena", location],
+		["A".repeat(73) + " Center", location],
+	]) {
+		const events = [poster, { ...poster, location, mapLocation }];
+		const list = calendarOptions(preview, [{ arguments: { events } }]);
+		assert.equal(list.text.includes("地图用名"), expected !== location);
+		assert.equal(list.events[1].mapLocation, expected === location ? "" : expected);
+		checkCalendar(deviceCommand(selectSecond(list.events), {}).command, poster.title, "在日历中添加2026年12月25日晚上6点30分在" + expected + "的[reference]");
+	}
+});
+
+test("日历地点异常时整组暂缓编号，旧列表选场也要重新校验", () => {
+	const events = [poster, { ...poster, location: "会展中心，打开地图", mapLocation: "City Center" }];
+	const list = calendarOptions(preview, [{ arguments: { events } }]);
+	assert.equal(list.ok, false);
+	assert.equal(list.events, undefined);
+	assert.equal(selectSecond(events).kind, "text");
+});
 
 test("识屏没有设备工具时只生成预览，同一会话确认后直接提交，省去第二次识图", async () => {
 	const { send, requests } = setup({ ImageProvider: "relay", ImageModel: "img" });
