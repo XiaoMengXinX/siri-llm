@@ -3,7 +3,8 @@ import { test } from "node:test";
 import "./surge-global.mjs";
 import { resolveConfig } from "../src/config.mjs";
 import { IMAGE_TOOL, generateImage } from "../src/image.mjs";
-import { buildRequest, parseResponse } from "../src/llm.mjs";
+import { buildRequest, callModel, parseResponse } from "../src/llm.mjs";
+import { testModel } from "../src/test-model.mjs";
 import { readSettings } from "../src/settings.mjs";
 import { screenConfig } from "../src/search.mjs";
 import { openPanel } from "./panel-harness.mjs";
@@ -143,4 +144,115 @@ test("只有搜索执行记录也能识别联网，工具声明和普通网址�
 	const message = { type: "message", content: "https://example.org" };
 	assert.equal(parse({ output: [{ type: "web_search_call", status: "completed" }, message] }).searched, true);
 	assert.ok(!parse({ tools: [{ type: "web_search" }], output: [message] }).searched);
+});
+
+const relay = { RelayURL: "https://example.org/v1/chat/completions", RelayModel: "m", WebSearch: "1" };
+const chatReply = JSON.stringify({ choices: [{ message: { content: "回答" } }] });
+
+test("自动切换 Responses 遇到普通 404，恢复 Chat 原始参数和客户端工具，共用剩余时间", async t => {
+	const body = { reasoning_effort: "low", temperature: 0.3, extra: { id: 1 } };
+	const cfg = config("custom:demo", {
+		CustomIds: "demo", Custom_demo_Format: "openai", Custom_demo_URL: relay.RelayURL, Custom_demo_Model: "m",
+		Custom_demo_Body: JSON.stringify(body), Custom_demo_Key: "demo", WebSearch: "1",
+	});
+	let time = Date.now();
+	t.mock.method(Date, "now", () => time);
+	const seen = stubHttp(t, "post", (_, cb, count) => {
+		time += 2100;
+		if (count === 1) cb(null, { status: 404, headers: {} }, "404 page not found");
+		else cb(null, { status: 200, headers: {} }, chatReply);
+	});
+	const options = { tools: [IMAGE_TOOL], serverTools: cfg.serverTools, timeout: 12, maxTokens: 512, system: "测试" };
+	const answer = await callModel(cfg, messages, options);
+	assert.equal(answer.text, "回答");
+	assert.deepEqual(seen.map(r => [r.url, r.timeout]), [["https://example.org/v1/responses", 12], [relay.RelayURL, 9]]);
+	const [first, chat] = seen.map(r => JSON.parse(r.body));
+	assert.deepEqual(first.reasoning, { effort: "low" });
+	assert.ok(first.tools.some(tool => tool.type === "web_search"));
+	assert.equal(first.reasoning_effort, undefined);
+	assert.deepEqual(chat, JSON.parse(buildRequest(cfg, first.instructions, messages, { tools: [IMAGE_TOOL], maxTokens: 512 }).body));
+	assert.equal(chat.tools[0].function.name, "generate_image");
+	assert.equal(chat.reasoning_effort, "low");
+	assert.equal(chat.reasoning, undefined);
+	assert.deepEqual(cfg.body, body);
+	assert.equal(seen[1].headers.Authorization, "Bearer demo");
+});
+
+test("连接测试遇到不支持的 Responses 接口时改用 Chat，并保留真实联网状态", async t => {
+	const cfg = config("relay", relay);
+	for (const [status, message] of [
+		[404, ""], [405, "Method Not Allowed"], [501, "Not Implemented"],
+		[400, "Responses API is not supported"], [422, "Unsupported endpoint: /v1/responses"],
+	]) {
+		await t.test(String(status), async t => {
+			const seen = stubHttp(t, "post", (_, cb, count) => {
+				if (count === 1) cb(null, { status, headers: {} }, message);
+				else cb(null, { status: 200, headers: {} }, chatReply);
+			});
+			const result = await testModel(cfg);
+			assert.equal(result.reply, "回答", message);
+			assert.equal(result.searched, false);
+			assert.deepEqual(seen.map(r => r.url), ["https://example.org/v1/responses", relay.RelayURL]);
+			assert.equal(JSON.parse(seen[1].body).tools, undefined);
+		});
+	}
+});
+
+test("鉴权、限流、模型和参数错误不切换接口，手选 Responses 和普通 Chat 不回退", async t => {
+	const auto = config("relay", relay);
+	for (const [cfg, status, message] of [
+		[auto, 401, "Unauthorized"], [auto, 403, "Forbidden"], [auto, 429, "Too many requests"],
+		[auto, 400, "Invalid input"], [auto, 400, "Invalid Responses payload"], [auto, 422, "Unsupported parameter on /responses: temperature"],
+		[auto, 404, '{"error":{"code":"model_not_found","message":"Not Found"}}'], [auto, 500, "Internal error"],
+		[config("relay", { ...relay, RelayFormat: "responses" }), 404, "Not Found"],
+		[config("openai"), 404, "Not Found"], [config("deepseek"), 404, "Not Found"],
+		[config("relay", { ...relay, WebSearch: "0" }), 404, "Not Found"],
+	]) {
+		await t.test(cfg.provider + " " + cfg.format + " " + status + " " + message, async t => {
+			const seen = stubHttp(t, "post", (_, cb) => cb(null, { status, headers: {} }, message));
+			const result = await testModel(cfg);
+			assert.equal(result.ok, false);
+			assert.equal(seen.length, 1, message);
+		});
+	}
+});
+
+test("未传搜索工具时直接使用 Chat，超时预算用完后保留 Responses 原始错误", async t => {
+	const cfg = config("relay", relay);
+	let time = Date.now();
+	t.mock.method(Date, "now", () => time);
+	const seen = stubHttp(t, "post", (_, cb) => {
+		time += 10000;
+		cb(null, { status: 404, headers: {} }, "Not Found");
+	});
+	await assert.rejects(callModel(cfg, messages), /404/);
+	await assert.rejects(callModel(cfg, messages, { serverTools: cfg.serverTools, timeout: 10 }), /404/);
+	assert.deepEqual(seen.map(r => r.url), [relay.RelayURL, "https://example.org/v1/responses"]);
+});
+
+test("自动切换 Responses 的识屏遇到 404，Chat 仍带图片和识屏工具，两次都移除搜索参数", async t => {
+	const cfg = config("custom:demo", {
+		CustomIds: "demo", Custom_demo_Format: "openai", Custom_demo_URL: relay.RelayURL, Custom_demo_Model: "m",
+		Custom_demo_Body: JSON.stringify({ reasoning_effort: "low", enable_search: true, web_search_options: {}, tools: [{ type: "web_search" }], tool_choice: "auto" }),
+	});
+	const seen = stubHttp(t, "post", (_, cb, count) => {
+		if (count === 1) cb(null, { status: 404, headers: {} }, "Not Found");
+		else cb(null, { status: 200, headers: {} }, chatReply);
+	});
+	const tool = { name: "extract_calendar_event", parameters: { type: "object" } };
+	const input = [{ role: "user", parts: [{ type: "image", mime: "image/png", data: "AQ==" }] }];
+	await callModel(screenConfig(cfg), input, { tools: [tool], requireTool: true });
+	assert.deepEqual(seen.map(r => r.url), ["https://example.org/v1/responses", relay.RelayURL]);
+	const [first, chat] = seen.map(r => JSON.parse(r.body));
+	for (const body of [first, chat]) {
+		assert.equal(body.enable_search, undefined);
+		assert.equal(body.web_search_options, undefined);
+		assert.equal(body.tools.length, 1);
+	}
+	assert.equal(first.tool_choice, "required");
+	assert.equal(chat.tool_choice, undefined);
+	assert.equal(chat.tools[0].function.name, tool.name);
+	assert.equal(chat.messages[1].content[0].image_url.url, "data:image/png;base64,AQ==");
+	assert.equal(chat.reasoning_effort, "low");
+	assert.equal(chat.reasoning, undefined);
 });

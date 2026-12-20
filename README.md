@@ -54,7 +54,7 @@ https://raw.githubusercontent.com/XiaoMengXinX/siri-llm/main/Siri.LLM.shadowrock
 ### 首次配置
 
 1. 在「模型」页选择服务商，填写模型名称和服务商开发平台提供的API密钥。使用中转时还要填写地址并选择接口格式。
-2. 检查「模型工具」里的「联网搜索」和「Siri 系统操作」。两项默认开启。如果使用Azure部署或中转只支持Chat Completions，请先关闭联网搜索。
+2. 检查「模型工具」里的「联网搜索」和「Siri 系统操作」。两项默认开启。Azure部署暂不支持联网搜索。OpenAI兼容中转缺少Responses接口时会回退到Chat Completions，关闭联网搜索可省去首次尝试。
 3. 在「测试连接」里将问题留空，点「发送测试」。收到回复后点「保存」。要验证联网搜索，可以再输入「请联网查一下Node.js官网最新的LTS版本并附上来源」，查看返回的来源链接。
 
 面板里保存的设置优先于Surge模块、Loon插件和Stash覆写中的同名参数。Quantumult X和Shadowrocket用户直接在面板里配置。

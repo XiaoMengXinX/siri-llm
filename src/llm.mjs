@@ -1,3 +1,4 @@
+import { secondsLeft } from "./budget.mjs";
 import { USER_AGENT } from "./constants.mjs";
 import { fetch, wait } from "./deps.mjs";
 import { headerOf } from "./headers.mjs";
@@ -569,6 +570,18 @@ export function stripThinking(text) {
 	return rest.replace(INTERNAL_CITE, "");
 }
 
+// 只有自动切换的接口可以回退。区分路由缺失和模型、权限或配额错误。
+function responsesUnsupported({ status, body }) {
+	if (![400, 404, 405, 422, 501].includes(status)) return false;
+	const message = typeof body === "string" ? body : "";
+	if (/auth|api[_ -]?key|forbidden|permission|access denied|quota|rate[_ -]?limit|\u9274\u6743|\u6743\u9650|\u9650\u6d41/i.test(message)) return false;
+	if (status === 404) return !/model|deployment|\u6a21\u578b/i.test(message);
+	if (status === 405 || status === 501) return true;
+	return /(?:unsupported|unknown|invalid)\s+(?:endpoint|route)\b|(?:unsupported|not support|\u4e0d\u652f\u6301)\s*(?:the )?(?:\/v1)?\/?responses\b/i.test(message)
+		|| /(?:responses(?: api)?|endpoint|route)\s*(?:is )?(?:unsupported|not (?:supported|implemented|found)|\u4e0d\u652f\u6301)/i.test(message)
+		|| /invalid (?:url|path).*\/responses/i.test(message);
+}
+
 /**
  * 调用模型并返回完整回答。连接被对方断开、或上游回 503（太忙）且时间够用时，会自动重发一次（见 fetchWithRetry）。
  * @param {object} cfg resolveConfig 的成功结果
@@ -577,16 +590,24 @@ export function stripThinking(text) {
  * @returns {Promise<{text:string,toolCalls:{name:string,arguments:object}[],annotations?:object[],searched?:boolean}>} 回答文本、工具调用和网址引用
  * @throws {UpstreamError} 网络失败、非 2xx、上游报错时，message 是可直接给用户看的中文
  */
-export async function callModel(baseCfg, messages, { maxTokens, timeout = baseCfg.timeout, tools, serverTools, requireTool = false, now = new Date(), system = baseCfg.system } = {}) {
-	const cfg = serverTools?.length && baseCfg.searchConfig ? { ...baseCfg, ...baseCfg.searchConfig } : baseCfg;
-	// 每次请求都在系统提示词最后附上手机上的当前时间（见 src/now.mjs）
-	const request = buildRequest(cfg, `${system}\n\n${describeNow(now)}`, messages, { ...(maxTokens !== undefined && { maxTokens }), tools, serverTools, requireTool });
+export async function callModel(cfg, messages, { timeout = cfg.timeout, serverTools, now = new Date(), system = cfg.system, ...options } = {}) {
 	const started = Date.now();
-	let response;
-	try {
-		response = await fetchWithRetry({ url: request.url, method: "POST", headers: request.headers, body: request.body, timeout, ...(cfg.policy && { policy: cfg.policy }) });
-	} catch (error) {
-		throw new UpstreamError(`连不上模型服务：${networkFailure(error, "模型请求", started, timeout)}`);
+	const prompt = `${system}\n\n${describeNow(now)}`;
+	const send = async (target, searchTools, seconds) => {
+		const sent = Date.now();
+		const request = buildRequest(target, prompt, messages, { ...options, serverTools: searchTools });
+		try {
+			return await fetchWithRetry({ ...request, method: "POST", timeout: seconds, ...(target.policy && { policy: target.policy }) });
+		} catch (error) {
+			throw new UpstreamError(`连不上模型服务：${networkFailure(error, "模型请求", sent, seconds)}`);
+		}
+	};
+	const search = serverTools?.length && cfg.searchConfig;
+	const fallback = search ? cfg : cfg.chatConfig;
+	let response = await send(search ? { ...cfg, ...search } : cfg, serverTools, timeout);
+	if (fallback && responsesUnsupported(response)) {
+		const left = secondsLeft(started, timeout);
+		if (left > 0) response = await send(fallback, undefined, left);
 	}
 	return parseResponse(response.status, typeof response.body === "string" ? response.body : "", headerOf(response.headers, "content-type"));
 }
